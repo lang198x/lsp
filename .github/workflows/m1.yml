@@ -51,7 +51,8 @@ jobs:
           path: upstream/asm
           persist-credentials: false
       - run: |
-          cargo build --locked --manifest-path upstream/amos/Cargo.toml --bin lang198x-amos --target-dir target
-          cargo build --locked --manifest-path upstream/asm/Cargo.toml --bin asm198x --target-dir target
+          mv upstream "$RUNNER_TEMP/upstream"
+          cargo build --locked --manifest-path "$RUNNER_TEMP/upstream/amos/Cargo.toml" --bin lang198x-amos --target-dir target
+          cargo build --locked --manifest-path "$RUNNER_TEMP/upstream/asm/Cargo.toml" --bin asm198x --target-dir target
           export AMOS_CLI="$PWD/target/debug/lang198x-amos" ASM_CLI="$PWD/target/debug/asm198x"
           cargo test --locked --test stdio corpus_parity -- --ignored --nocapture
