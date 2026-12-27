@@ -1,0 +1,57 @@
+name: M1
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  editors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lang198x/amos
+          ref: a2f514e04ef7b44c5a5da30ed73fc05f2cbad31f
+          path: upstream/amos
+          persist-credentials: false
+      - run: cargo build --locked
+      - name: Neovim 0.11.5
+        run: |
+          curl -fsSL --retry 3 https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-linux-x86_64.tar.gz -o nv.tar.gz
+          echo "b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52  nv.tar.gz" | sha256sum -c -
+          tar xzf nv.tar.gz -C "$RUNNER_TEMP"
+          LANG198X_LSP="$PWD/target/debug/lang198x-lsp" "$RUNNER_TEMP/nvim-linux-x86_64/bin/nvim" --headless -u NONE -i NONE -l clients/smoke.lua
+      - name: VS Code 1.105.1 with AMOS highlighting
+        run: |
+          npm ci --prefix clients --ignore-scripts
+          curl -fsSL --retry 3 https://update.code.visualstudio.com/1.105.1/linux-x64/stable -o vscode.tar.gz
+          echo "32a650f1a111df00354ad9571f57d12268376777677dd5af2162ead921067a89  vscode.tar.gz" | sha256sum -c -
+          tar xzf vscode.tar.gz -C "$RUNNER_TEMP"
+          export CODE="$RUNNER_TEMP/VSCode-linux-x64/code" AMOS_EXTENSION="$PWD/upstream/amos/editors/vscode"
+          xvfb-run -a bash clients/smoke.sh
+  parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: lang198x/amos
+          ref: a2f514e04ef7b44c5a5da30ed73fc05f2cbad31f
+          path: upstream/amos
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: asm198x/asm198x
+          ref: 206edfa950673d53c2c61ab4dcf3f367ca89ca49
+          path: upstream/asm
+          persist-credentials: false
+      - run: |
+          cargo build --locked --manifest-path upstream/amos/Cargo.toml --bin lang198x-amos --target-dir target
+          cargo build --locked --manifest-path upstream/asm/Cargo.toml --bin asm198x --target-dir target
+          export AMOS_CLI="$PWD/target/debug/lang198x-amos" ASM_CLI="$PWD/target/debug/asm198x"
+          cargo test --locked --test stdio corpus_parity -- --ignored --nocapture
