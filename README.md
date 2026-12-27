@@ -1,6 +1,26 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Planning stage.** No server is available yet.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Foundation preview.** The server checks profile configuration only. Empty diagnostics do not mean a listing is valid. Language checks and outlines are tracked in [#4](https://github.com/lang198x/lsp/issues/4) and [#5](https://github.com/lang198x/lsp/issues/5).
+
+## Try the foundation
+
+Run `cargo build --locked` with stable Rust and point a stdio LSP client at `target/debug/lang198x-lsp`. Use full text synchronisation and UTF-16 positions. Messages are limited to 16 MiB. The process exits successfully after shutdown followed by exit.
+
+Pass this object as `initializationOptions`. To replace it while running, put the full object in `workspace/didChangeConfiguration` under `params.settings.lang198x`.
+
+```json
+{
+  "associations": { ".asm": "pasmonext-0.1.3" },
+  "workspaces": {
+    "file:///demo": { "associations": { ".asm": "sjasmplus-1.24.0" } }
+  },
+  "documents": { "file:///demo/start.asm": "pasmonext-0.1.3" }
+}
+```
+
+Use exact client URI strings. The longest enclosing workspace URI overrides matching global keys. Document entries win over file suffixes. Suffix matching is case sensitive and the longest suffix wins. Without a mapping, AMOS language IDs (`amos`) and `.amos.txt` use `amos-pro-2.00-observed`. Generic assembly needs a profile. Reserve `.AMOS` for native programs.
+
+For an in-process example see [the host test](tests/host.rs). Run `cargo test --locked --no-default-features` to exercise the library without JSON or a server. The caller supplies an adapter. The example uses synthetic results to test the boundary. Run `cargo test --locked` for the full suite.
 
 ## [M1 — Standalone AMOS and Z80 editor support](https://github.com/lang198x/lsp/milestone/1)
 
