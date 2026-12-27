@@ -48,3 +48,68 @@ fn host_without_protocol() {
         Err(Problem::Native)
     );
 }
+
+#[test]
+fn pasmonext_agrees_with_assembler_expander() {
+    use lang198x_z80_asm::{
+        Profile as Dialect,
+        ast::Expr,
+        expand::{Expander, Host, Program},
+    };
+    struct Plain;
+    impl Host for Plain {
+        fn evaluate(&mut self, _: &Expr) -> Result<i64, String> {
+            unreachable!()
+        }
+        fn set_counter(&mut self, _: &str, _: i64) {
+            unreachable!()
+        }
+    }
+    for text in ["start: ld a,(\n", "start: nop\n", "  ld a,1 : nop\n"] {
+        let program = Program::load("main.asm", text, Dialect::PASMONEXT_0_1_3, |_| None).unwrap();
+        let mut program = Expander::new(program, Dialect::PASMONEXT_0_1_3).unwrap();
+        while program.next_line(&mut Plain).is_some() {}
+        let result = inspect(
+            &Source {
+                uri: "main.asm",
+                language: "z80",
+                revision: 2,
+                text,
+            },
+            Profile::PasmoNext013,
+            &[],
+        );
+        let found = &result.findings.diagnostics;
+        assert_eq!(found.len(), program.diagnostics().len());
+        for (item, (_, original)) in found.iter().zip(program.diagnostics()) {
+            assert_eq!(item.value.message, original.message());
+            assert_eq!(
+                item.bytes,
+                original.range().start().to_usize()..original.range().end().to_usize()
+            );
+        }
+    }
+}
+
+#[test]
+fn check_amos_opening_examples() {
+    for (text, errors) in [
+        ("Cls 0\nPrint \"Hello\"\nWait Key\nEnd\n", 0),
+        ("Cls 0\nPrit \"Hello\"\nWait Key\nEnd\n", 2),
+    ] {
+        let result = inspect(
+            &Source {
+                uri: "message.amos.txt",
+                language: "amos",
+                revision: 1,
+                text,
+            },
+            Profile::AmosPro200,
+            &[],
+        );
+        assert_eq!(result.findings.diagnostics.len(), errors);
+        if errors != 0 {
+            assert_eq!(result.findings.diagnostics[0].bytes, 6..10);
+        }
+    }
+}
