@@ -51,6 +51,7 @@ pub struct Document {
     pub language: String,
     pub version: i64,
     pub revision: u64,
+    pub analysis: Option<lang198x_analysis::Analysis>,
 }
 #[derive(Default)]
 pub struct Documents {
@@ -80,6 +81,7 @@ impl Documents {
                 language,
                 version,
                 revision: self.next,
+                analysis: None,
             },
         );
         true
@@ -87,7 +89,8 @@ impl Documents {
     pub fn invalidate(&mut self) {
         for d in self.open.values_mut() {
             self.next += 1;
-            d.revision = self.next
+            d.revision = self.next;
+            d.analysis = None;
         }
     }
     pub fn current(&self, uri: &str, revision: u64) -> bool {

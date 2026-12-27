@@ -107,3 +107,6 @@ pub fn analyze(
         findings: adapter(s, profile),
     }
 }
+
+mod adapters;
+pub use adapters::inspect;
