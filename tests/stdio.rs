@@ -54,7 +54,7 @@ fn lifecycle() {
     assert_eq!(r[0]["error"]["code"], -32002);
     assert_eq!(
         r[1]["result"]["capabilities"],
-        json!({"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
+        json!({"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
     );
     assert_eq!(r[2]["id"], "abc");
     assert_eq!(r[2]["error"]["code"], -32601);
@@ -102,4 +102,117 @@ fn configuration_and_unsaved_edits() {
             .contains("unknown")
     );
     assert_eq!(r[5]["params"]["diagnostics"], json!([]));
+}
+
+fn symbols(uri: &str, id: u32) -> V {
+    json!({"method":"textDocument/documentSymbol","id":id,"params":{"textDocument":{"uri":uri}}})
+}
+fn open(uri: &str, text: &str) -> V {
+    json!({"method":"textDocument/didOpen","params":{"textDocument":{"uri":uri,"languageId":"plaintext","version":1,"text":text}}})
+}
+fn edit(uri: &str, text: &str) -> V {
+    json!({"method":"textDocument/didChange","params":{"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":text}]}})
+}
+fn session(mut messages: Vec<V>, hierarchy: bool) -> Vec<V> {
+    let mut start = init();
+    start["params"]["capabilities"] =
+        json!({"textDocument":{"documentSymbol":{"hierarchicalDocumentSymbolSupport":hierarchy}}});
+    start["params"]["initializationOptions"] = json!({"associations":{".asm":"pasmonext-0.1.3"}});
+    let mut all = vec![start, json!({"method":"initialized","params":{}})];
+    all.append(&mut messages);
+    all.extend([
+        json!({"method":"shutdown","id":99}),
+        json!({"method":"exit"}),
+    ]);
+    exchange(all, true)
+}
+#[test]
+fn amos_repair_and_nested_assignment() {
+    let u = "file:///score.amos.txt";
+    let r = session(
+        vec![
+            open(u, "Score =\n"),
+            symbols(u, 2),
+            edit(u, "If A=1\r\n  ScoreBank=3\r\nEnd If\r\n"),
+            symbols(u, 3),
+        ],
+        true,
+    );
+    let error = &r[1]["params"]["diagnostics"][0];
+    assert_eq!(error["code"], "invalid");
+    assert_eq!(error["severity"], 1);
+    assert_eq!(error["range"]["start"]["character"], 7);
+    assert_eq!(r[2]["result"][0]["name"], "Score");
+    assert_eq!(r[3]["params"]["diagnostics"], json!([]));
+    let symbol = &r[4]["result"][0];
+    assert_eq!(symbol["name"], "ScoreBank");
+    assert_eq!(
+        symbol["selectionRange"],
+        json!({"start":{"line":1,"character":2},"end":{"line":1,"character":11}})
+    );
+}
+#[test]
+fn z80_repair_and_label_rename() {
+    let u = "file:///level.asm";
+    let r = session(
+        vec![
+            open(u, "start: ld a,(\n"),
+            symbols(u, 2),
+            edit(u, "; fake:\r\nreal: nop\r\n"),
+            symbols(u, 3),
+        ],
+        true,
+    );
+    assert_eq!(
+        r[1]["params"]["diagnostics"][0]["range"]["start"]["character"],
+        13
+    );
+    assert_eq!(r[2]["result"][0]["name"], "start");
+    assert_eq!(r[3]["params"]["diagnostics"], json!([]));
+    assert_eq!(r[4]["result"].as_array().unwrap().len(), 1);
+    let label = &r[4]["result"][0];
+    assert_eq!(label["name"], "real");
+    assert_eq!(
+        label["selectionRange"],
+        json!({"start":{"line":1,"character":0},"end":{"line":1,"character":4}})
+    );
+}
+#[test]
+fn switch_dialects_and_drop_stale_symbols() {
+    let u = "file:///game.asm";
+    let configure = |p: &str| json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"documents":{(u):p}}}}});
+    let r = session(
+        vec![
+            open(u, "entry: ld a,1 : nop\n"),
+            configure("sjasmplus-1.24.0"),
+            symbols(u, 2),
+            configure("missing"),
+            symbols(u, 3),
+        ],
+        false,
+    );
+    assert_eq!(r[1]["params"]["diagnostics"][0]["code"], "invalid");
+    assert_eq!(r[2]["params"]["diagnostics"], json!([]));
+    assert_eq!(r[3]["result"][0]["location"]["uri"], u);
+    assert_eq!(r[4]["params"]["diagnostics"][0]["code"], "configuration");
+    assert_eq!(r[5]["result"], json!([]));
+}
+#[test]
+fn amos_unsupported_and_extension_are_distinct() {
+    let u = "file:///demo.amos.txt";
+    let r = session(
+        vec![
+            open(u, "Include \"a\""),
+            edit(u, "Print 1"),
+            json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"amosExtensions":["3D"]}}}}),
+        ],
+        false,
+    );
+    assert_eq!(r[1]["params"]["diagnostics"][0]["code"], "unsupported");
+    assert_eq!(r[1]["params"]["diagnostics"][0]["severity"], 2);
+    assert_eq!(r[2]["params"]["diagnostics"], json!([]));
+    assert_eq!(
+        r[3]["params"]["diagnostics"][0]["code"],
+        "unknown-compatibility"
+    );
 }

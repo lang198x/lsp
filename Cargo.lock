@@ -3,16 +3,49 @@
 version = 4
 
 [[package]]
+name = "format198x-commodore-amiga-amos"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5835acd4323ccc67882049de0ca5d4ade7db7d906fb80743b9d3058b86896263"
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
+name = "lang198x-amos"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dc971288466cd246ffedce535da3ce8edf681ac3b364be7df0d182e29531b13"
+dependencies = [
+ "format198x-commodore-amiga-amos",
+ "lang198x-syntax",
+]
+
+[[package]]
 name = "lang198x-lsp"
 version = "0.1.0"
 dependencies = [
+ "lang198x-amos",
+ "lang198x-z80-asm",
  "serde_json",
+]
+
+[[package]]
+name = "lang198x-syntax"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6dfc509f8f68d839e7bd6f095b2d02751926b922c409729033d0c7f4820af33"
+
+[[package]]
+name = "lang198x-z80-asm"
+version = "0.3.74"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9f4cd1b7d1264e4ca2b6c1a7748fd587ba92255b9427af7af3484bd990da4791"
+dependencies = [
+ "lang198x-syntax",
 ]
 
 [[package]]

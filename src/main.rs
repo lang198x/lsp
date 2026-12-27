@@ -53,6 +53,7 @@ fn error(id: &V, code: i32, message: &str) -> V {
 
 #[derive(Default)]
 struct Server {
+    hierarchical: bool,
     docs: Documents,
     settings: V,
 }
@@ -70,18 +71,54 @@ fn workspace(v: &V) -> Workspace {
         associations: read("associations"),
     }
 }
+fn span(lines: &documents::Lines, r: &std::ops::Range<usize>) -> Option<V> {
+    let pos = |offset| {
+        lines
+            .position(offset)
+            .map(|(line, character)| json!({"line":line,"character":character}))
+    };
+    Some(json!({"start":pos(r.start)?,"end":pos(r.end)?}))
+}
 impl Server {
-    fn publish(&self, uri: &str, revision: u64) -> Option<V> {
+    fn symbols(&self, uri: &str) -> Vec<V> {
+        let Some(d) = self.docs.open.get(uri) else {
+            return vec![];
+        };
+        let Some(a) = &d.analysis else { return vec![] };
+        // LSP has no label kind. Use Key for labels and Variable for assignments.
+        let kind = if a.profile == lang198x_analysis::Profile::AmosPro200 {
+            13
+        } else {
+            20
+        };
+        a.findings
+            .symbols
+            .iter()
+            .filter_map(|s| {
+                let selection = span(&d.lines, &s.value.selection)?;
+                let name = &s.value.name;
+                if self.hierarchical {
+                    let range = span(&d.lines, &s.bytes)?;
+                    Some(json!({"name":name,"kind":kind,"range":range,"selectionRange":selection}))
+                } else {
+                    Some(json!({"name":name,"kind":kind,"location":{"uri":uri,"range":selection}}))
+                }
+            })
+            .collect()
+    }
+
+    fn publish(&mut self, uri: &str, revision: u64) -> Option<V> {
         if !self.docs.current(uri, revision) {
             return None;
         }
-        let d = &self.docs.open[uri];
+        let d = self.docs.open.get_mut(uri)?;
         let source = Source {
             uri,
             text: d.lines.text(),
             language: &d.language,
             revision,
         };
+        let mut extensions = &self.settings["amosExtensions"];
         let mut ws = workspace(&self.settings);
         if let Some((_, local)) = self.settings["workspaces"]
             .as_object()
@@ -93,6 +130,9 @@ impl Server {
             })
             .max_by_key(|(root, _)| root.len())
         {
+            if let Some(ext) = local.get("amosExtensions") {
+                extensions = ext;
+            }
             let local = workspace(local);
             ws.documents.extend(local.documents);
             ws.associations.extend(local.associations);
@@ -106,14 +146,43 @@ impl Server {
                 Some("Use a plain text .amos.txt listing for native AMOS programs.".into())
             }
             Err(Problem::Unsupported) => Some("No language profile for this document.".into()),
-            Ok(_) => None,
+            Ok(profile) => {
+                let selected: Vec<_> = if !extensions.is_null() && !extensions.is_array() {
+                    vec!["<invalid extension list>"]
+                } else {
+                    extensions
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|x| x.as_str().unwrap_or("<invalid>"))
+                        .collect()
+                };
+                d.analysis = Some(lang198x_analysis::inspect(&source, profile, &selected));
+                None
+            }
         };
-        let diagnostics:Vec<_>=message.into_iter().map(|message|{
- let (line,character)=d.lines.position(0).unwrap();
- let start=json!({"line":line,"character":character});
- let end=d.lines.byte(0,1).and_then(|b|d.lines.position(b)).map_or_else(||start.clone(),|(l,c)|json!({"line":l,"character":c}));
- json!({"source":"lang198x","code":"configuration","severity":2,"message":message,"range":{"start":start,"end":end}})
- }).collect();
+        let mut diagnostics = Vec::new();
+        if let Some(message) = message {
+            let end = d.lines.byte(0, 1).unwrap_or(0);
+            let range = span(&d.lines, &(0..end))?;
+            diagnostics.push(json!({
+                "source":"lang198x", "code":"configuration", "severity":2,
+                "message":message, "range":range
+            }));
+        }
+        if let Some(a) = &d.analysis {
+            for item in &a.findings.diagnostics {
+                use lang198x_analysis::Severity;
+                let severity = match item.value.severity {
+                    Severity::Error => 1,
+                    Severity::Warning => 2,
+                    Severity::Information => 3,
+                    Severity::Hint => 4,
+                };
+                let range = span(&d.lines, &item.bytes)?;
+                diagnostics.push(json!({"source":"lang198x","range":range,"severity":severity,"code":item.value.code,"message":item.value.message}));
+            }
+        }
         Some(
             json!({"method":"textDocument/publishDiagnostics","params":{"uri":uri,"version":d.version,"diagnostics":diagnostics}}),
         )
@@ -172,10 +241,17 @@ fn run() -> io::Result<bool> {
             let reply = match (&phase, method) {
                 (Phase::New, "initialize") => {
                     server.settings = p["initializationOptions"].clone();
+                    server.hierarchical=p.pointer("/capabilities/textDocument/documentSymbol/hierarchicalDocumentSymbolSupport").and_then(V::as_bool).unwrap_or(false);
                     phase = Phase::Running;
-                    json!({"id":id,"result":{"capabilities":{"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
+                    json!({"id":id,"result":{"capabilities":{"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
                 }
                 (Phase::New, _) => error(id, -32002, "Server not initialized"),
+                (Phase::Running, "textDocument/documentSymbol") => {
+                    match p["textDocument"]["uri"].as_str() {
+                        Some(uri) => json!({"id":id,"result":server.symbols(uri)}),
+                        None => error(id, -32602, "Missing document URI"),
+                    }
+                }
                 (Phase::Running, "shutdown") => {
                     phase = Phase::Shutdown;
                     json!({"id":id,"result":null})
@@ -192,8 +268,14 @@ fn run() -> io::Result<bool> {
             if method == "workspace/didChangeConfiguration" {
                 server.settings = p["settings"]["lang198x"].clone();
                 server.docs.invalidate();
-                for (uri, d) in &server.docs.open {
-                    if let Some(reply) = server.publish(uri, d.revision) {
+                for (uri, revision) in server
+                    .docs
+                    .open
+                    .iter()
+                    .map(|(u, d)| (u.clone(), d.revision))
+                    .collect::<Vec<_>>()
+                {
+                    if let Some(reply) = server.publish(&uri, revision) {
                         send(&mut out, reply)?
                     }
                 }
