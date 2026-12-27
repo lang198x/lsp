@@ -15,9 +15,10 @@ async function until(description, check) {
 exports.run = async function () {
   console.log('Testing VS Code ' + vscode.version)
   await vscode.extensions.getExtension('lang198x.lang198x-client').activate()
-  for (const [name, initial, broken, fixed, symbol] of [
-    ['demo.amos.txt', 'Score=1', 'Score=', 'Bonus=2', 'Bonus'],
-    ['demo.asm', 'start: nop', 'start: ld a,(', 'finish: nop', 'finish']
+  for (const [name, initial, broken, fixed, symbol, word] of [
+    ['demo.amos.txt', 'Score=1', 'Score=', 'Bonus=2:Print Bonus', 'Bonus', 'Print'],
+    ['demo.asm', 'start: nop', 'start: ld a,(', 'finish: ld a,1', 'finish', 'ld'],
+    ['demo.ca65', 'start: lda #1', 'start: lda #', 'finish: lda #2', 'finish', 'lda']
   ]) {
     const file = path.join(process.env.LANG198X_SMOKE_DIR, name)
     fs.writeFileSync(file, initial, { flag: 'wx' })
@@ -35,9 +36,15 @@ exports.run = async function () {
       const items = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', doc.uri)
       return items?.some(item => item.name === symbol && doc.getText(item.selectionRange) === symbol)
     })
+    await until(name + ' hover', async () => {
+      const position = new vscode.Position(0, fixed.indexOf(word))
+      const hits = await vscode.commands.executeCommand('vscode.executeHoverProvider', doc.uri, position)
+      return hits?.some(hit => hit.range && doc.getText(hit.range) === word &&
+        hit.contents.some(part => part.value?.includes('Source:')))
+    })
     assert(doc.isDirty)
     assert.equal(fs.readFileSync(file, 'utf8'), initial)
-    console.log(name + ' unsaved repair and outline passed')
+    console.log(name + ' unsaved repair, outline and hover passed')
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
   }
   fs.writeFileSync(path.join(process.env.LANG198X_SMOKE_DIR, 'passed'), vscode.version)

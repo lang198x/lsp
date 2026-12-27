@@ -1,8 +1,9 @@
 local function run()
   dofile('clients/nvim.lua')
   for _, case in ipairs({
-    {'demo.amos.txt','Score=1','Score=','Bonus=2','Bonus'},
-    {'demo.asm','start: nop','start: ld a,(','finish: nop','finish'}
+    {'demo.amos.txt','Score=1','Score=','Bonus=2:Print Bonus','Bonus','Print'},
+    {'demo.asm','start: nop','start: ld a,(','finish: ld a,1','finish','ld'},
+    {'demo.ca65','start: lda #1','start: lda #','finish: lda #2','finish','lda'}
   }) do
     local file = vim.fn.tempname() .. case[1]
     vim.fn.writefile({case[2]}, file)
@@ -18,8 +19,12 @@ local function run()
     local response = clients()[1]:request_sync('textDocument/documentSymbol',
       {textDocument=vim.lsp.util.make_text_document_params(buf)},5000,buf)
     assert(response.result[1].name==case[5], 'wrong outline')
+    local column = case[4]:find(case[6],1,true)-1
+    local hit = clients()[1]:request_sync('textDocument/hover',
+      {textDocument=vim.lsp.util.make_text_document_params(buf),position={line=0,character=column}},5000,buf)
+    assert(hit.result.range.start.character==column and hit.result.contents.value:find('Source:'), 'wrong hover')
     assert(vim.bo[buf].modified and vim.fn.readfile(file)[1]==case[2])
-    print(case[1] .. ' unsaved repair and outline passed')
+    print(case[1] .. ' unsaved repair, outline and hover passed')
     vim.cmd('bwipeout!')
     vim.fn.delete(file)
   end
