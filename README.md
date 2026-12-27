@@ -1,11 +1,30 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics and a document outline. The server uses the same analysis for both features and refreshes it on unsaved edits or configuration changes.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation. The server uses the same analysis for all three features and refreshes it on unsaved edits or configuration changes.
 
 | Profile | Outline | Analysis |
 | --- | --- | --- |
 | AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.8.0 checker |
 | PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.74 parser |
+| ca65 2.19 | Active source labels | lang198x-ca65 0.0.39 bounded expansion |
+
+## CPU selection and hover
+
+Use `.ca65` for ca65 with a 6502 target. Select another CPU with a profile such as `ca65:65816`. Generic `.asm` still needs an association. For example, hover over JSL in this listing and then over LDA. The first reports 65816 and the second reports 6502.
+
+```asm
+.pushcpu
+.setcpu "65816"
+    jsl $123456
+.popcpu
+    lda #1
+```
+
+The authoritative [Cpu::ALL list](https://github.com/lang198x/ca65/blob/757c8cea93c821536cf97e56c9e3c662b551f3d4/crates/ca65/src/profile.rs) exposes 13 modes, despite the 14 in the original issue. All are selectable. This verifies profile selection only, without claiming backend coverage.
+
+The server never reads files named in source. It handles decimal literal conditions through the front end and stops at unresolved assembler state, includes or packages. It marks partial analysis and omits macro-generated locations that cannot be mapped safely. Expansion limits are 50,000 lines, 2 MiB of expanded text and 32 nested macros. Lowering and linking stay in Asm198x.
+
+Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis::hover(byte)` on classified tokens. Ranges are half-open byte offsets in the current snapshot. The server negotiates Markdown or plain text and translates UTF-16 positions. The initial catalogue covers AMOS Print, Wait Key, Cls and End, Z80 LD, JP, NOP and ORG, and ca65 LDA, STA, JSL, .byte, .setcpu, .pushcpu and .popcpu. Other tokens return no hover. Summaries describe representative syntax and cite the reference. They make no encoding or timing claims.
 
 ## Try it
 

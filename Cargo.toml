@@ -23,3 +23,4 @@ serde_json = { version = "1", optional = true }
 
 lang198x-amos = "=0.8.0"
 lang198x-z80-asm = "=0.3.74"
+lang198x-ca65 = "=0.0.39"
