@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "lang198x-lsp"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "lang198x_analysis"
+
+[features]
+default = ["server"]
+server = ["dep:serde_json"]
+
+[[bin]]
+name = "lang198x-lsp"
+required-features = ["server"]
+
+[dependencies]
+serde_json = { version = "1", optional = true }
