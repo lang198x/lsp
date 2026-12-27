@@ -1,0 +1,16 @@
+-- Source once from init.lua. Re-sourcing replaces the autocommand.
+local group = vim.api.nvim_create_augroup('Lang198x', {clear = true})
+vim.api.nvim_create_autocmd({'BufReadPost','BufNewFile'}, {
+  group = group, pattern = {'*.amos.txt', '*.asm'},
+  callback = function(ev)
+    vim.lsp.start({
+      name = 'lang198x',
+      cmd = {vim.env.LANG198X_LSP or 'lang198x-lsp'},
+      root_dir = vim.fn.getcwd(),
+      init_options = { associations = {
+        ['.amos.txt'] = 'amos-pro-2.00-observed',
+        ['.asm'] = vim.g.lang198x_z80 or 'pasmonext-0.1.3'
+      }}
+    }, {bufnr = ev.buf})
+  end
+})
