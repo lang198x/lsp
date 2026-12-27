@@ -25,10 +25,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "lang198x-ca65"
+version = "0.0.39"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9fb0697f2c6f31de7910e66227af936cec8ee0eadd095c52a6056e7430b390b9"
+dependencies = [
+ "lang198x-syntax",
+]
+
+[[package]]
 name = "lang198x-lsp"
 version = "0.1.0"
 dependencies = [
  "lang198x-amos",
+ "lang198x-ca65",
  "lang198x-z80-asm",
  "serde_json",
 ]

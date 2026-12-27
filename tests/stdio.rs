@@ -43,7 +43,7 @@ fn lifecycle() {
             json!({"id":0,"method":"unknown"}),
             init(),
             json!({"method":"initialized","params":{}}),
-            json!({"id":"abc","method":"textDocument/hover"}),
+            json!({"id":"abc","method":"textDocument/completion"}),
             json!({"id":3,"method":"shutdown"}),
             json!({"id":4,"method":"initialize"}),
             json!({"method":"exit"}),
@@ -54,7 +54,7 @@ fn lifecycle() {
     assert_eq!(r[0]["error"]["code"], -32002);
     assert_eq!(
         r[1]["result"]["capabilities"],
-        json!({"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
+        json!({"hoverProvider":true,"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
     );
     assert_eq!(r[2]["id"], "abc");
     assert_eq!(r[2]["error"]["code"], -32601);
@@ -244,8 +244,11 @@ fn corpus_parity() {
     std::fs::create_dir(&dir).unwrap();
     let amos = "amos-pro-2.00-observed";
     let pasmo = "pasmonext-0.1.3";
+    let ca = "ca65:6502";
     let sj = "sjasmplus-1.24.0";
     for (id, text, name, expected_code) in [
+        (ca, "start: lda #1\n", "start", ""),
+        (ca, "start: lda #\n", "start", "invalid"),
         (amos, "Score=10\n", "Score", ""),
         (amos, "Score =\n", "Score", "invalid"),
         (amos, "Cls 0\nPrit \"Hello\"\n", "", "invalid"),
@@ -259,6 +262,8 @@ fn corpus_parity() {
     ] {
         let (profile, file) = if id == amos {
             (Profile::AmosPro200, "demo.amos.txt")
+        } else if id == ca {
+            (Profile::Ca65(lang198x_analysis::Cpu::Mos6502), "demo.ca65")
         } else if id == sj {
             (Profile::SjasmPlus124, "demo.asm")
         } else {
@@ -278,12 +283,12 @@ fn corpus_parity() {
                 .current_dir(&dir)
                 .args([
                     "--dialect",
-                    id.split('-').next().unwrap(),
+                    id.split(['-', ':']).next().unwrap(),
                     "--cpu",
-                    "z80",
+                    if id == ca { "6502" } else { "z80" },
                     file,
                     "-o",
-                    "demo.bin",
+                    if id == ca { "demo.nes" } else { "demo.bin" },
                 ])
                 .output()
                 .unwrap()
@@ -382,4 +387,93 @@ fn corpus_parity() {
         println!("passed {id} {text:?}");
     }
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn hover(uri: &str, line: usize, character: usize) -> V {
+    json!({"id":6,"method":"textDocument/hover","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":character}}})
+}
+#[test]
+fn hover_respects_utf16_and_rejects_string_comment_and_stale_hits() {
+    let u = "file:///demo.amos.txt";
+    let r = session(
+        vec![
+            open(u, "Print \"🦀\":Print 1\n' Print\n"),
+            hover(u, 0, 11),
+            hover(u, 0, 8),
+            hover(u, 1, 3),
+            edit(u, "Score=1\n"),
+            hover(u, 0, 1),
+        ],
+        true,
+    );
+    assert_eq!(r[2]["result"]["contents"]["kind"], "plaintext");
+    assert_eq!(
+        r[2]["result"]["range"],
+        json!({"start":{"line":0,"character":11},"end":{"line":0,"character":16}})
+    );
+    for i in [3, 4, 6] {
+        assert_eq!(r[i].get("result"), Some(&V::Null));
+    }
+}
+#[test]
+fn ca65_unsaved_repair_and_profile_change() {
+    let u = "file:///demo.ca65";
+    let change = |id: &str| json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"documents":{(u):id}}}}});
+    let r = session(
+        vec![
+            open(u, "old: lda #\n"),
+            edit(u, "newlabel: lda #2\n"),
+            symbols(u, 2),
+            hover(u, 0, 11),
+            change("ca65:65816"),
+            hover(u, 0, 11),
+            change("missing"),
+            hover(u, 0, 11),
+        ],
+        true,
+    );
+    assert_eq!(r[1]["params"]["diagnostics"][0]["code"], "invalid");
+    assert_eq!(r[2]["params"]["diagnostics"], json!([]));
+    assert_eq!(r[3]["result"][0]["name"], "newlabel");
+    for (i, name) in [(4, "/ 6502"), (6, "/ 65816")] {
+        assert!(
+            r[i]["result"]["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains(name)
+        );
+    }
+    assert_eq!(r[8]["result"], V::Null);
+}
+#[test]
+fn markdown_hover_and_dialect_switch() {
+    let u = "file:///demo.asm";
+    let mut start = init();
+    start["params"]["capabilities"]["textDocument"]["hover"] =
+        json!({"contentFormat":["markdown","plaintext"]});
+    start["params"]["initializationOptions"] = json!({"associations":{".asm":"pasmonext-0.1.3"}});
+    let r = exchange(
+        vec![
+            start,
+            json!({"method":"initialized"}),
+            open(u, " ld a,1 ; ld\n"),
+            hover(u, 0, 1),
+            hover(u, 0, 10),
+            json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"associations":{".asm":"sjasmplus-1.24.0"}}}}}),
+            hover(u, 0, 2),
+            json!({"id":9,"method":"shutdown"}),
+            json!({"method":"exit"}),
+        ],
+        true,
+    );
+    assert_eq!(r[2]["result"]["contents"]["kind"], "markdown");
+    for (i, dialect) in [(2, "PasmoNext"), (5, "SjASMPlus")] {
+        assert!(
+            r[i]["result"]["contents"]["value"]
+                .as_str()
+                .unwrap()
+                .contains(dialect)
+        );
+    }
+    assert_eq!(r[3]["result"], V::Null);
 }

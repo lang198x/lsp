@@ -4,6 +4,7 @@ use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Profile {
+    Ca65(Cpu),
     AmosPro200,
     PasmoNext013,
     SjasmPlus124,
@@ -53,7 +54,14 @@ impl Workspace {
             Some("amos-pro-2.00-observed") => Ok(Profile::AmosPro200),
             Some("pasmonext-0.1.3") => Ok(Profile::PasmoNext013),
             Some("sjasmplus-1.24.0") => Ok(Profile::SjasmPlus124),
+            Some("ca65") => Ok(Profile::Ca65(Cpu::Mos6502)),
+            Some(id) if id.starts_with("ca65:") => Cpu::named(&id[5..])
+                .map(Profile::Ca65)
+                .ok_or_else(|| Problem::Unknown(id.into())),
             Some(other) => Err(Problem::Unknown(other.into())),
+            None if s.language == "ca65" || lower.ends_with(".ca65") => {
+                Ok(Profile::Ca65(Cpu::Mos6502))
+            }
             None if s.language == "amos" || lower.ends_with(".amos.txt") => Ok(Profile::AmosPro200),
             None if s.language == "z80" || lower.ends_with(".asm") || lower.ends_with(".z80") => {
                 Err(Problem::Ambiguous)
@@ -85,6 +93,8 @@ pub struct Symbol {
 }
 #[derive(Default)]
 pub struct Findings {
+    pub active_cpus: Vec<Located<Cpu>>,
+    pub hovers: Vec<Located<Documentation>>,
     pub diagnostics: Vec<Located<Diagnostic>>,
     pub symbols: Vec<Located<Symbol>>,
 }
@@ -110,3 +120,23 @@ pub fn analyze(
 
 mod adapters;
 pub use adapters::inspect;
+
+pub use lang198x_ca65::Cpu;
+mod ca65;
+mod hover;
+pub use hover::Documentation;
+impl Analysis {
+    pub fn cpu_at(&self, byte: usize) -> Option<Cpu> {
+        self.findings
+            .active_cpus
+            .iter()
+            .find(|x| x.bytes.contains(&byte))
+            .map(|x| x.value)
+    }
+    pub fn hover(&self, byte: usize) -> Option<&Located<Documentation>> {
+        self.findings
+            .hovers
+            .iter()
+            .find(|x| x.bytes.contains(&byte))
+    }
+}
