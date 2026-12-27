@@ -6,32 +6,38 @@ use lang198x_amos::{
 };
 use lang198x_z80_asm as z80;
 
-fn bytes(r: TextRange) -> Range<usize> {
+pub(crate) fn bytes(r: TextRange) -> Range<usize> {
     r.start().to_usize()..r.end().to_usize()
 }
 
 fn diagnostics(uri: &str, parse: &Parse) -> Findings {
     let mut out = Findings::default();
     for d in parse.diagnostics() {
-        let (code, severity) = match d.kind() {
-            DiagnosticKind::Invalid => ("invalid", Severity::Error),
-            DiagnosticKind::Unsupported => ("unsupported", Severity::Warning),
-            _ => ("unknown", Severity::Information),
-        };
-        out.diagnostics.push(Located {
-            uri: uri.into(),
-            bytes: bytes(d.range()),
-            value: Diagnostic {
-                code: code.into(),
-                message: d.message().into(),
-                severity,
-            },
-        });
+        out.diagnostics.push(finding(uri, d, bytes(d.range())));
     }
     out
 }
-
-fn warning(uri: &str, code: &str, message: String) -> Located<Diagnostic> {
+pub(crate) fn finding(
+    uri: &str,
+    d: &amos::syntax::Diagnostic,
+    bytes: Range<usize>,
+) -> Located<Diagnostic> {
+    let (code, severity) = match d.kind() {
+        DiagnosticKind::Invalid => ("invalid", Severity::Error),
+        DiagnosticKind::Unsupported => ("unsupported", Severity::Warning),
+        _ => ("unknown", Severity::Information),
+    };
+    Located {
+        uri: uri.into(),
+        bytes,
+        value: Diagnostic {
+            code: code.into(),
+            message: d.message().into(),
+            severity,
+        },
+    }
+}
+pub(crate) fn warning(uri: &str, code: &str, message: String) -> Located<Diagnostic> {
     Located {
         uri: uri.into(),
         bytes: 0..0,
@@ -48,6 +54,7 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
     analyze(source, profile, |src, p| {
         let uri = src.uri;
         match p {
+            Profile::Ca65(cpu) => crate::ca65::inspect(src, cpu),
             Profile::AmosPro200 => {
                 use amos::ast::{Assignment, Expression, View};
                 let target = amos::Profile {
@@ -70,6 +77,11 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
                     ))
                 }
                 for element in checked.parse.tree().root().descendants() {
+                    if let SyntaxElement::Token(ref token) = element
+                        && token.kind() == amos::kinds::COMMAND
+                    {
+                        crate::hover::record(&mut out, uri, p, token, 0);
+                    }
                     let SyntaxElement::Node(node) = element else {
                         continue;
                     };
@@ -104,6 +116,17 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
                 let mut out = diagnostics(uri, &parsed);
                 if let Some(file) = SourceFile::cast(parsed.tree().root()) {
                     for line in file.lines() {
+                        for statement in line.statements() {
+                            use z80::ast::Statement;
+                            let word = match statement {
+                                Statement::Instruction(i) => i.mnemonic(),
+                                Statement::Directive(d) => d.keyword(),
+                                _ => None,
+                            };
+                            if let Some(t) = word {
+                                crate::hover::record(&mut out, uri, p, &t, 0)
+                            }
+                        }
                         let Some(token) = line.label().and_then(|l| l.name()) else {
                             continue;
                         };
@@ -122,7 +145,7 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
         }
     })
 }
-fn failure(uri: &str, message: String) -> Findings {
+pub(crate) fn failure(uri: &str, message: String) -> Findings {
     Findings {
         diagnostics: vec![warning(uri, "analysis-failed", message)],
         ..Default::default()

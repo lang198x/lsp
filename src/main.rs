@@ -54,6 +54,7 @@ fn error(id: &V, code: i32, message: &str) -> V {
 #[derive(Default)]
 struct Server {
     hierarchical: bool,
+    markdown: bool,
     docs: Documents,
     settings: V,
 }
@@ -80,6 +81,33 @@ fn span(lines: &documents::Lines, r: &std::ops::Range<usize>) -> Option<V> {
     Some(json!({"start":pos(r.start)?,"end":pos(r.end)?}))
 }
 impl Server {
+    fn hover(&self, p: &V) -> Option<V> {
+        let uri = p["textDocument"]["uri"].as_str()?;
+        let doc = self.docs.open.get(uri)?;
+        let index = |key: &str| usize::try_from(p["position"][key].as_u64()?).ok();
+        let byte = doc.lines.byte(index("line")?, index("character")?)?;
+        let hit = doc.analysis.as_ref()?.hover(byte)?;
+        let info = &hit.value;
+        let (kind, value) = if self.markdown {
+            (
+                "markdown",
+                format!(
+                    "`{}`\n\n{}\n\n**{}**\n\nSource: {}",
+                    info.syntax, info.summary, info.applies_to, info.reference
+                ),
+            )
+        } else {
+            (
+                "plaintext",
+                format!(
+                    "{}\n{}\n{}\nSource: {}",
+                    info.syntax, info.summary, info.applies_to, info.reference
+                ),
+            )
+        };
+        let range = span(&doc.lines, &hit.bytes)?;
+        Some(json!({"range":range,"contents":{"kind":kind,"value":value}}))
+    }
     fn symbols(&self, uri: &str) -> Vec<V> {
         let Some(d) = self.docs.open.get(uri) else {
             return vec![];
@@ -242,10 +270,21 @@ fn run() -> io::Result<bool> {
                 (Phase::New, "initialize") => {
                     server.settings = p["initializationOptions"].clone();
                     server.hierarchical=p.pointer("/capabilities/textDocument/documentSymbol/hierarchicalDocumentSymbolSupport").and_then(V::as_bool).unwrap_or(false);
+                    server.markdown = p
+                        .pointer("/capabilities/textDocument/hover/contentFormat")
+                        .and_then(V::as_array)
+                        .and_then(|formats| {
+                            formats
+                                .iter()
+                                .filter_map(V::as_str)
+                                .find(|f| matches!(*f, "markdown" | "plaintext"))
+                        })
+                        == Some("markdown");
                     phase = Phase::Running;
-                    json!({"id":id,"result":{"capabilities":{"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
+                    json!({"id":id,"result":{"capabilities":{"hoverProvider":true,"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
                 }
                 (Phase::New, _) => error(id, -32002, "Server not initialized"),
+                (Phase::Running, "textDocument/hover") => json!({"id":id,"result":server.hover(p)}),
                 (Phase::Running, "textDocument/documentSymbol") => {
                     match p["textDocument"]["uri"].as_str() {
                         Some(uri) => json!({"id":id,"result":server.symbols(uri)}),
