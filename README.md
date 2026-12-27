@@ -1,8 +1,13 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Foundation preview.** The server checks profile configuration only. Empty diagnostics do not mean a listing is valid. Language checks and outlines are tracked in [#4](https://github.com/lang198x/lsp/issues/4) and [#5](https://github.com/lang198x/lsp/issues/5).
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics and a document outline. The server uses the same analysis for both features and refreshes it on unsaved edits or configuration changes.
 
-## Try the foundation
+| Profile | Outline | Analysis |
+| --- | --- | --- |
+| AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.8.0 checker |
+| PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.74 parser |
+
+## Try it
 
 Run `cargo build --locked` with stable Rust and point a stdio LSP client at `target/debug/lang198x-lsp`. Use full text synchronisation and UTF-16 positions. Messages are limited to 16 MiB. The process exits successfully after shutdown followed by exit.
 
@@ -20,7 +25,13 @@ Pass this object as `initializationOptions`. To replace it while running, put th
 
 Use exact client URI strings. The longest enclosing workspace URI overrides matching global keys. Document entries win over file suffixes. Suffix matching is case sensitive and the longest suffix wins. Without a mapping, AMOS language IDs (`amos`) and `.amos.txt` use `amos-pro-2.00-observed`. Generic assembly needs a profile. Reserve `.AMOS` for native programs.
 
-For an in-process example see [the host test](tests/host.rs). Run `cargo test --locked --no-default-features` to exercise the library without JSON or a server. The caller supplies an adapter. The example uses synthetic results to test the boundary. Run `cargo test --locked` for the full suite.
+Try changing `Score =` to `Score = 10` in an AMOS listing. The missing value error clears and the outline selects `Score`. In an assembly file, try `entry: ld a,1 : nop`. PasmoNext reports the colon and SjASMPlus accepts the second statement. Change the profile without editing the source to see diagnostics refresh.
+
+Invalid source is an error. Unsupported constructs are warnings. The shared syntax API supplies kinds, messages and byte spans. The server uses the kind as the diagnostic code and converts spans to UTF-16. Set `amosExtensions` to a list of names globally or per workspace. The checker currently qualifies no extensions, so a nonempty list produces a compatibility warning. A clean result does not establish runtime compatibility.
+
+Z80 analysis covers the open buffer before expansion. It cannot follow includes, resolve macros, filter inactive branches or check post-lowering values and references. Asm198x can report a different set of errors after those stages. The editor can show multiple parse findings where the assembler stops at the first. Outlines list source occurrences, without scope resolution.
+
+Rust hosts can call `lang198x_analysis::inspect(&source, profile, &[])` directly. For an in-process example see [the host test](tests/host.rs). Run `cargo test --locked --no-default-features` to exercise the library without JSON or a server. The host tests cover the built-in adapters and a caller-supplied adapter. Run `cargo test --locked` for the full suite.
 
 ## [M1 — Standalone AMOS and Z80 editor support](https://github.com/lang198x/lsp/milestone/1)
 
