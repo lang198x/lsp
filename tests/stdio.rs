@@ -216,3 +216,170 @@ fn amos_unsupported_and_extension_are_distinct() {
         "unknown-compatibility"
     );
 }
+
+// Fixtures authored here. ASCII keeps CLI columns and UTF-16 offsets comparable.
+// The CLI exposes starts only. Rust and stdio must also agree on ends.
+fn point(text: &str, offset: usize) -> V {
+    let prefix = &text[..offset];
+    json!({"line":prefix.matches('\n').count(),"character":prefix.rsplit('\n').next().unwrap().encode_utf16().count()})
+}
+fn same_report(actual: &V, expected: &V) -> bool {
+    actual == expected
+}
+#[test]
+fn displaced_diagnostic_fails_comparison() {
+    let mut actual =
+        session(vec![open("file:///demo.amos.txt", "Score =\n")], true)[1]["params"].clone();
+    let original = actual.clone();
+    assert_eq!(original["diagnostics"][0]["range"]["start"]["character"], 7);
+    actual["diagnostics"][0]["range"]["start"]["character"] = json!(8);
+    assert!(!same_report(&actual, &original));
+}
+
+#[test]
+#[ignore = "requires AMOS_CLI and ASM_CLI from the pinned checkouts in m1.yml"]
+fn corpus_parity() {
+    use lang198x_analysis::{Profile, Severity, Source, inspect};
+    let dir = std::env::temp_dir().join(format!("lang198x-parity-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let amos = "amos-pro-2.00-observed";
+    let pasmo = "pasmonext-0.1.3";
+    let sj = "sjasmplus-1.24.0";
+    for (id, text, name, expected_code) in [
+        (amos, "Score=10\n", "Score", ""),
+        (amos, "Score =\n", "Score", "invalid"),
+        (amos, "Cls 0\nPrit \"Hello\"\n", "", "invalid"),
+        (amos, "Include \"a\"\n", "", "unsupported"),
+        (pasmo, "start: nop\n", "start", ""),
+        (sj, "start: nop\n", "start", ""),
+        (pasmo, "start: ld a,(\n", "start", "invalid"),
+        (sj, "start: ld a,(\n", "start", "invalid"),
+        (pasmo, "  ld a,1 : nop\n", "", "invalid"),
+        (sj, "  ld a,1 : nop\n", "", ""),
+    ] {
+        let (profile, file) = if id == amos {
+            (Profile::AmosPro200, "demo.amos.txt")
+        } else if id == sj {
+            (Profile::SjasmPlus124, "demo.asm")
+        } else {
+            (Profile::PasmoNext013, "demo.asm")
+        };
+        let uri = format!("file:///{}", file);
+        let path = dir.join(file);
+        std::fs::write(&path, text).unwrap();
+        let run = if id == amos {
+            Command::new(std::env::var_os("AMOS_CLI").unwrap())
+                .current_dir(&dir)
+                .args(["check", "--profile", amos, file])
+                .output()
+                .unwrap()
+        } else {
+            Command::new(std::env::var_os("ASM_CLI").unwrap())
+                .current_dir(&dir)
+                .args([
+                    "--dialect",
+                    id.split('-').next().unwrap(),
+                    "--cpu",
+                    "z80",
+                    file,
+                    "-o",
+                    "demo.bin",
+                ])
+                .output()
+                .unwrap()
+        };
+        let direct = inspect(
+            &Source {
+                uri: &uri,
+                text,
+                revision: 1,
+                language: "plaintext",
+            },
+            profile,
+            &[],
+        );
+        let clean = if id == amos {
+            "Bonus=3\n"
+        } else {
+            "finish: nop\n"
+        };
+        let r = session(
+            vec![
+                json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"documents":{(uri.as_str()):id}}}}}),
+                open(&uri, text),
+                symbols(&uri, 2),
+                edit(&uri, clean),
+                symbols(&uri, 3),
+            ],
+            true,
+        );
+        let mut expected = vec![];
+        let mut cli = vec![];
+        for d in &direct.findings.diagnostics {
+            assert_eq!(d.uri, uri);
+            let severity = match d.value.severity {
+                Severity::Error => 1,
+                Severity::Warning => 2,
+                Severity::Information => 3,
+                Severity::Hint => 4,
+            };
+            let start = point(text, d.bytes.start);
+            let end = point(text, d.bytes.end);
+            let code = &d.value.code;
+            let message = &d.value.message;
+            let level = if id == amos { code.as_str() } else { "error" };
+            let prefix = if id == amos { "" } else { "asm198x: " };
+            cli.push(format!(
+                "{prefix}{file}:{}:{}: {level}: {message}",
+                start["line"].as_u64().unwrap() + 1,
+                start["character"].as_u64().unwrap() + 1
+            ));
+            expected.push(json!({"source":"lang198x","code":code,"severity":severity,"message":message,"range":{"start":start,"end":end}}));
+        }
+        assert_eq!(
+            expected.first().map_or("", |d| d["code"].as_str().unwrap()),
+            expected_code
+        );
+        let report = json!({"uri":uri,"version":1,"diagnostics":expected});
+        assert!(
+            same_report(&r[1]["params"], &report),
+            "{id} {text} {r:?} {report}"
+        );
+        let stderr = String::from_utf8(run.stderr).unwrap();
+        assert_eq!(
+            run.status.success(),
+            expected_code.is_empty(),
+            "{id} {text} {stderr}"
+        );
+        if id != amos {
+            cli.truncate(1);
+        }
+        assert_eq!(
+            stderr
+                .lines()
+                .filter(|l| id == amos || !run.status.success() || !l.starts_with("assembled "))
+                .collect::<Vec<_>>(),
+            cli,
+            "{id} {text}"
+        );
+        let symbols = r[2]["result"].as_array().unwrap();
+        assert_eq!(symbols.len(), usize::from(!name.is_empty()));
+        if !name.is_empty() {
+            assert_eq!(symbols[0]["name"], name);
+            assert_eq!(
+                symbols[0]["selectionRange"],
+                json!({"start":point(text,0),"end":point(text,name.len())})
+            );
+        }
+        assert_eq!(
+            r[3]["params"],
+            json!({"uri":uri,"version":2,"diagnostics":[]})
+        );
+        assert_eq!(
+            r[4]["result"][0]["name"],
+            if id == amos { "Bonus" } else { "finish" }
+        );
+        println!("passed {id} {text:?}");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

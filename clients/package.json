@@ -1,0 +1,28 @@
+{
+  "name": "lang198x-client",
+  "publisher": "lang198x",
+  "displayName": "Lang198x language services",
+  "private": true,
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": { "untrustedWorkspaces": { "supported": false } },
+  "contributes": {
+    "configuration": {
+      "title": "Lang198x",
+      "properties": {
+        "lang198x.serverPath": {
+          "type": "string", "scope": "machine", "default": "",
+          "description": "Absolute path to lang198x-lsp. Reload the window after changing."
+        },
+        "lang198x.associations": {
+          "type": "object", "default": { ".amos.txt": "amos-pro-2.00-observed" },
+          "additionalProperties": { "type": "string" },
+          "description": "Map file suffixes to profiles. Add .asm to opt in to Z80 assembly. Reload after changing."
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" }
+}

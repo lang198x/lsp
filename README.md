@@ -9,6 +9,8 @@ A standalone Rust language server for vintage programming languages, with reusab
 
 ## Try it
 
+See [VS Code and Neovim setup, smoke tests and parity coverage](clients/README.md).
+
 Run `cargo build --locked` with stable Rust and point a stdio LSP client at `target/debug/lang198x-lsp`. Use full text synchronisation and UTF-16 positions. Messages are limited to 16 MiB. The process exits successfully after shutdown followed by exit.
 
 Pass this object as `initializationOptions`. To replace it while running, put the full object in `workspace/didChangeConfiguration` under `params.settings.lang198x`.
