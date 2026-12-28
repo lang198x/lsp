@@ -46,7 +46,7 @@ Pass this object as `initializationOptions`. To replace it while running, put th
 
 Use exact client URI strings. The longest enclosing workspace URI overrides matching global keys. Document entries win over file suffixes. Suffix matching is case sensitive and the longest suffix wins. Without a mapping, AMOS language IDs (`amos`) and `.amos.txt` use `amos-pro-2.00-observed`. Generic assembly needs a profile. Reserve `.AMOS` for native programs.
 
-Try changing `Score =` to `Score = 10` in an AMOS listing. The missing value error clears and the outline selects `Score`. In an assembly file, try `entry: ld a,1 : nop`. PasmoNext reports the colon and SjASMPlus accepts the second statement. Change the profile without editing the source to see diagnostics refresh.
+Try changing `Score =` to `Score = 10` in an AMOS listing. The missing value error clears and the outline selects `Score`. The AMOS outline also lists procedures, `Def Fn` functions, labels, and line numbers. Editors with nested outlines show local symbols under their procedure. In an assembly file, try `entry: ld a,1 : nop`. PasmoNext reports the colon and SjASMPlus accepts the second statement. Change the profile without editing the source to see diagnostics refresh.
 
 Invalid source is an error. Unsupported constructs are warnings. The shared syntax API supplies kinds, messages and byte spans. The server uses the kind as the diagnostic code and converts spans to UTF-16. Set `amosExtensions` to a list of names globally or per workspace. The checker currently qualifies no extensions, so a nonempty list produces a compatibility warning. A clean result does not establish runtime compatibility.
 

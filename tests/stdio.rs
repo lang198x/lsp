@@ -152,6 +152,81 @@ fn amos_repair_and_nested_assignment() {
     );
 }
 #[test]
+fn amos_outline_definitions_and_procedure_children() {
+    let uri = "file:///score.amos.txt";
+    let text = "L1:\r\n100 Score=1\r\nDef Fn AREA(W,H)=W*H\r\nProcedure FOO[V]\r\n  LocalLabel:\r\n  Result=V\r\nEnd Proc\r\nL2:\r\n";
+    let names_and_kinds = |items: &V| {
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| {
+                (
+                    item["name"].as_str().unwrap().to_owned(),
+                    item["kind"].as_u64().unwrap(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let nested = session(vec![open(uri, text), symbols(uri, 2)], true);
+    assert_eq!(nested[1]["params"]["diagnostics"], json!([]));
+    let outline = &nested[2]["result"];
+    let expected = |items: &[(&str, u64)]| {
+        items
+            .iter()
+            .map(|&(name, kind)| (name.to_owned(), kind))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        names_and_kinds(outline),
+        expected(&[
+            ("L1", 20),
+            ("100", 20),
+            ("Score", 13),
+            ("AREA", 12),
+            ("FOO", 12),
+            ("L2", 20)
+        ])
+    );
+    let procedure = &outline[4];
+    assert_eq!(
+        procedure["selectionRange"],
+        json!({"start":{"line":3,"character":10},"end":{"line":3,"character":13}})
+    );
+    assert_eq!(
+        procedure["range"],
+        json!({"start":{"line":3,"character":0},"end":{"line":6,"character":8}})
+    );
+    assert_eq!(
+        names_and_kinds(&procedure["children"]),
+        expected(&[("LocalLabel", 20), ("Result", 13)])
+    );
+    assert_eq!(
+        procedure["children"][0]["selectionRange"],
+        json!({"start":{"line":4,"character":2},"end":{"line":4,"character":12}})
+    );
+
+    let flat = session(vec![open(uri, text), symbols(uri, 2)], false);
+    let outline = &flat[2]["result"];
+    assert_eq!(
+        names_and_kinds(outline),
+        expected(&[
+            ("L1", 20),
+            ("100", 20),
+            ("Score", 13),
+            ("AREA", 12),
+            ("FOO", 12),
+            ("LocalLabel", 20),
+            ("Result", 13),
+            ("L2", 20)
+        ])
+    );
+    assert_eq!(
+        outline[4]["location"],
+        json!({"uri":uri,"range":procedure["selectionRange"]})
+    );
+}
+#[test]
 fn z80_repair_and_label_rename() {
     let u = "file:///level.asm";
     let r = session(

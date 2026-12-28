@@ -2,7 +2,7 @@
 use super::*;
 use lang198x_amos::{
     self as amos,
-    syntax::{DiagnosticKind, Parse, SyntaxElement, TextRange},
+    syntax::{DiagnosticKind, Parse, SyntaxElement, SyntaxNode, TextRange},
 };
 use lang198x_z80_asm as z80;
 
@@ -51,12 +51,50 @@ pub(crate) fn warning(uri: &str, code: &str, message: String) -> Located<Diagnos
 
 /// Analyse one text snapshot. Extensions refer to AMOS only.
 pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> Analysis {
-    analyze(source, profile, |src, p| {
+    inspect_with_outline(source, profile, extensions).analysis
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SymbolKind {
+    Variable,
+    Procedure,
+    Function,
+    Label,
+}
+
+/// Analysis and the kinds of symbols in its document outline.
+pub struct OutlineAnalysis {
+    analysis: Analysis,
+    amos_symbol_kinds: Vec<SymbolKind>,
+}
+
+impl OutlineAnalysis {
+    pub fn analysis(&self) -> &Analysis {
+        &self.analysis
+    }
+
+    pub fn symbols(&self) -> impl Iterator<Item = (&Located<Symbol>, SymbolKind)> {
+        let kinds = self
+            .amos_symbol_kinds
+            .iter()
+            .copied()
+            .chain(std::iter::repeat(SymbolKind::Label));
+        self.analysis.findings.symbols.iter().zip(kinds)
+    }
+}
+
+/// Analyse the source and keep the kinds of symbols for the editor outline.
+pub fn inspect_with_outline(
+    source: &Source<'_>,
+    profile: Profile,
+    extensions: &[&str],
+) -> OutlineAnalysis {
+    let mut amos_symbol_kinds = Vec::new();
+    let analysis = analyze(source, profile, |src, p| {
         let uri = src.uri;
         match p {
             Profile::Ca65(cpu) => crate::ca65::inspect(src, cpu),
             Profile::AmosPro200 => {
-                use amos::ast::{Assignment, Expression, View};
                 let target = amos::Profile {
                     id: "amos-pro-2.00-observed",
                     extensions,
@@ -85,20 +123,15 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
                     let SyntaxElement::Node(node) = element else {
                         continue;
                     };
-                    let Some(a) = Assignment::cast(node) else {
-                        continue;
-                    };
-                    let Some(Expression::Name(name)) = a.target() else {
-                        continue;
-                    };
-                    out.symbols.push(Located {
-                        uri: uri.into(),
-                        bytes: bytes(a.syntax().text_range()),
-                        value: Symbol {
-                            name: name.syntax().text().into(),
-                            selection: bytes(name.syntax().text_range()),
-                        },
-                    });
+                    let range = bytes(node.text_range());
+                    if let Some((value, kind)) = amos_symbol(node) {
+                        out.symbols.push(Located {
+                            uri: uri.into(),
+                            bytes: range,
+                            value,
+                        });
+                        amos_symbol_kinds.push(kind);
+                    }
                 }
                 out
             }
@@ -143,7 +176,48 @@ pub fn inspect(source: &Source<'_>, profile: Profile, extensions: &[&str]) -> An
                 out
             }
         }
-    })
+    });
+    OutlineAnalysis {
+        analysis,
+        amos_symbol_kinds,
+    }
+}
+
+fn amos_symbol(node: SyntaxNode) -> Option<(Symbol, SymbolKind)> {
+    use amos::ast::{Assignment, DefFn, Expression, LabelDef, Procedure, View};
+    use amos::kinds;
+
+    let (token, kind) = match node.kind() {
+        kinds::ASSIGNMENT => {
+            let Expression::Name(name) = Assignment::cast(node)?.target()? else {
+                return None;
+            };
+            return Some((
+                Symbol {
+                    name: name.syntax().text().into(),
+                    selection: bytes(name.syntax().text_range()),
+                },
+                SymbolKind::Variable,
+            ));
+        }
+        kinds::PROCEDURE => (Procedure::cast(node)?.name()?, SymbolKind::Procedure),
+        kinds::DEF_FN => (DefFn::cast(node)?.name()?, SymbolKind::Function),
+        kinds::LABEL_DEF => (LabelDef::cast(node)?.token()?, SymbolKind::Label),
+        _ => return None,
+    };
+    let name = if kind == SymbolKind::Label {
+        token.text().trim_end_matches(':')
+    } else {
+        token.text()
+    };
+    let start = bytes(token.text_range()).start;
+    Some((
+        Symbol {
+            name: name.into(),
+            selection: start..start + name.len(),
+        },
+        kind,
+    ))
 }
 pub(crate) fn failure(uri: &str, message: String) -> Findings {
     Findings {
