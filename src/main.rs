@@ -1,6 +1,6 @@
 mod documents;
 use documents::Documents;
-use lang198x_analysis::{Problem, Source, Workspace};
+use lang198x_analysis::{Located, Problem, Source, Symbol, SymbolKind, Workspace};
 use serde_json::{Value as V, json};
 use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
@@ -80,13 +80,53 @@ fn span(lines: &documents::Lines, r: &std::ops::Range<usize>) -> Option<V> {
     };
     Some(json!({"start":pos(r.start)?,"end":pos(r.end)?}))
 }
+
+fn lsp_symbol_kind(kind: SymbolKind) -> u32 {
+    match kind {
+        SymbolKind::Variable => 13,
+        SymbolKind::Procedure | SymbolKind::Function => 12,
+        SymbolKind::Label => 20, // Key. LSP has no label kind.
+    }
+}
+
+fn document_symbols<'a>(
+    lines: &documents::Lines,
+    symbols: &mut std::iter::Peekable<impl Iterator<Item = (&'a Located<Symbol>, SymbolKind)>>,
+    end: Option<usize>,
+) -> Vec<V> {
+    let mut result = Vec::new();
+    while let Some((symbol, kind)) = symbols.next_if(|(symbol, _)| {
+        end.is_none_or(|end| symbol.bytes.start < end && symbol.bytes.end <= end)
+    }) {
+        let children = if kind == SymbolKind::Procedure {
+            document_symbols(lines, symbols, Some(symbol.bytes.end))
+        } else {
+            Vec::new()
+        };
+        if let (Some(range), Some(selection)) = (
+            span(lines, &symbol.bytes),
+            span(lines, &symbol.value.selection),
+        ) {
+            let mut entry = json!({
+                "name":symbol.value.name, "kind":lsp_symbol_kind(kind),
+                "range":range, "selectionRange":selection,
+            });
+            if !children.is_empty() {
+                entry["children"] = json!(children);
+            }
+            result.push(entry);
+        }
+    }
+    result
+}
+
 impl Server {
     fn hover(&self, p: &V) -> Option<V> {
         let uri = p["textDocument"]["uri"].as_str()?;
         let doc = self.docs.open.get(uri)?;
         let index = |key: &str| usize::try_from(p["position"][key].as_u64()?).ok();
         let byte = doc.lines.byte(index("line")?, index("character")?)?;
-        let hit = doc.analysis.as_ref()?.hover(byte)?;
+        let hit = doc.analysis.as_ref()?.analysis().hover(byte)?;
         let info = &hit.value;
         let (kind, value) = if self.markdown {
             (
@@ -113,24 +153,14 @@ impl Server {
             return vec![];
         };
         let Some(a) = &d.analysis else { return vec![] };
-        // LSP has no label kind. Use Key for labels and Variable for assignments.
-        let kind = if a.profile == lang198x_analysis::Profile::AmosPro200 {
-            13
-        } else {
-            20
-        };
-        a.findings
-            .symbols
-            .iter()
-            .filter_map(|s| {
+        if self.hierarchical {
+            return document_symbols(&d.lines, &mut a.symbols().peekable(), None);
+        }
+        a.symbols()
+            .filter_map(|(s, kind)| {
                 let selection = span(&d.lines, &s.value.selection)?;
                 let name = &s.value.name;
-                if self.hierarchical {
-                    let range = span(&d.lines, &s.bytes)?;
-                    Some(json!({"name":name,"kind":kind,"range":range,"selectionRange":selection}))
-                } else {
-                    Some(json!({"name":name,"kind":kind,"location":{"uri":uri,"range":selection}}))
-                }
+                Some(json!({"name":name,"kind":lsp_symbol_kind(kind),"location":{"uri":uri,"range":selection}}))
             })
             .collect()
     }
@@ -185,7 +215,9 @@ impl Server {
                         .map(|x| x.as_str().unwrap_or("<invalid>"))
                         .collect()
                 };
-                d.analysis = Some(lang198x_analysis::inspect(&source, profile, &selected));
+                d.analysis = Some(lang198x_analysis::inspect_with_outline(
+                    &source, profile, &selected,
+                ));
                 None
             }
         };
@@ -199,7 +231,7 @@ impl Server {
             }));
         }
         if let Some(a) = &d.analysis {
-            for item in &a.findings.diagnostics {
+            for item in &a.analysis().findings.diagnostics {
                 use lang198x_analysis::Severity;
                 let severity = match item.value.severity {
                     Severity::Error => 1,

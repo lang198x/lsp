@@ -51,7 +51,7 @@ pub struct Document {
     pub language: String,
     pub version: i64,
     pub revision: u64,
-    pub analysis: Option<lang198x_analysis::Analysis>,
+    pub analysis: Option<lang198x_analysis::OutlineAnalysis>,
 }
 #[derive(Default)]
 pub struct Documents {

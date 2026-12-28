@@ -119,7 +119,7 @@ pub fn analyze(
 }
 
 mod adapters;
-pub use adapters::inspect;
+pub use adapters::{OutlineAnalysis, SymbolKind, inspect, inspect_with_outline};
 
 pub use lang198x_ca65::Cpu;
 mod ca65;
