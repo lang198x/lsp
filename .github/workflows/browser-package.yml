@@ -1,0 +1,53 @@
+name: Browser package
+on:
+  pull_request:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+      - run: rustup target add wasm32-unknown-unknown
+      - run: wasm-pack build web --target web --scope lang198x --out-dir ../target/lsp-web --release --locked
+      - run: node web/smoke.mjs
+      - run: cp LICENSE target/lsp-web/LICENSE
+      - if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          package_version=$(node -p "require('./target/lsp-web/package.json').version")
+          test "$RELEASE_TAG" = "v$package_version"
+      - run: npm pack ./target/lsp-web --pack-destination target
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lsp-web-npm-package
+          path: target/lang198x-lsp-web-*.tgz
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease && github.repository == 'lang198x/lsp'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lsp-web-npm-package
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+      - run: npm publish ./lang198x-lsp-web-*.tgz --access public --provenance
