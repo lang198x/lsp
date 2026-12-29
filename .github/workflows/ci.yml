@@ -15,3 +15,14 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable test --locked --no-default-features
+      - name: Run the PasmoNext host example as WebAssembly
+        run: |
+          rustup target add --toolchain stable wasm32-unknown-unknown
+          cargo +stable build --locked --no-default-features --target wasm32-unknown-unknown --example meteor_storm
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFile } from 'node:fs/promises';
+          const wasm = await readFile('target/wasm32-unknown-unknown/debug/examples/meteor_storm.wasm');
+          const { instance } = await WebAssembly.instantiate(wasm);
+          assert.equal(instance.exports.main(), 0);
+          JS

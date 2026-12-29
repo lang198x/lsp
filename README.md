@@ -54,6 +54,14 @@ Z80 analysis covers the open buffer before expansion. It cannot follow includes,
 
 Rust hosts can call `lang198x_analysis::inspect(&source, profile, &[])` directly. For an in-process example see [the host test](tests/host.rs). Run `cargo test --locked --no-default-features` to exercise the library without JSON or a server. The host tests cover the built-in adapters and a caller-supplied adapter. Run `cargo test --locked` for the full suite.
 
+## Meteor Storm host example
+
+The [finished Meteor Storm checkpoint](https://code198x.com/systems/sinclair-zx-spectrum/assembly/meteor-storm/#build) selects PasmoNext and includes `assets.inc` by its relative name. `pasmonext_project::inspect_project` checks each unsaved buffer with the PasmoNext 0.1.3 parser and returns the same byte ranges and token hover as the standalone Rust adapter, including `CALL` help from the Zilog manual. It reads only the buffers the host supplies.
+
+Give the whole snapshot a new revision whenever either buffer changes. Send the same snapshot to Asm198x. When supplying its report, pass the original code and message and the original file and one-based line. The lesson currently expands includes before assembly and has a map back to the source files. Hosts using Asm198x's named-project JSON can use its resolved span paths. Preserve the original assembler result in either case. A matching report can add an explanation for an undefined symbol and a whole-line source range when the location is usable. The host can show both the explanation and the original error. An older report is ignored, and a current empty report clears earlier build feedback.
+
+The parser alone cannot tell whether an expanded include defines a label or whether the assembler accepts a mnemonic and its operands. Asm198x performs those checks. The host example covers a call through `assets.inc`, an undefined call, a mistyped instruction and a correction. Run `cargo run --locked --no-default-features --example meteor_storm` to exercise that sequence. CI also runs the same example as `wasm32-unknown-unknown` in a WebAssembly runtime. The lesson's JavaScript binding and diagnostic display are tracked in [Code198x #1643](https://github.com/code198x/website/issues/1643).
+
 ## [M1 — Standalone AMOS and Z80 editor support](https://github.com/lang198x/lsp/milestone/1)
 
 Open a text listing, choose a profile, navigate its outline and fix errors before saving. Test both languages in VS Code, through an independent stdio client and with a direct Rust caller. Compare results with the command line on identical inputs. Track wider assembly work in [Lang198x #9](https://github.com/lang198x/lang198x/issues/9).

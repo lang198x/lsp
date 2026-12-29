@@ -125,6 +125,7 @@ pub use lang198x_ca65::Cpu;
 mod ca65;
 mod hover;
 pub use hover::Documentation;
+pub mod pasmonext_project;
 impl Analysis {
     pub fn cpu_at(&self, byte: usize) -> Option<Cpu> {
         self.findings
