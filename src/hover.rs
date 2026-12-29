@@ -38,6 +38,11 @@ fn entry(profile: Profile, word: &str) -> Option<Documentation> {
             _ => return None,
         },
         Profile::PasmoNext013 | Profile::SjasmPlus124 => match key.as_str() {
+            "CALL" => (
+                "CALL [condition,] address",
+                "Push the return address and jump to the subroutine. A conditional call does this only when its flag condition holds.",
+                "Zilog Z80 CPU User Manual, CALL nn and CALL cc, nn: https://www.zilog.com/docs/z80/um0080.pdf#page=294",
+            ),
             "LD" => (
                 "LD destination, source",
                 "Copy the source value to the destination. Legal pairs depend on the addressing modes.",
