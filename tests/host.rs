@@ -239,6 +239,11 @@ fn hover_catalogue_is_reachable_and_excludes_quoted_text() {
             vec!["org", "ld", "jp", "nop"],
         ),
         (
+            Profile::PasmoNext013,
+            "near equ 20\n sub b\n jr nc,hit\n neg\nhit: cp near\n defb \"cp\"\n include \"assets.inc\"\n",
+            vec!["equ", "sub", "jr", "neg", "cp", "defb", "include"],
+        ),
+        (
             Profile::Ca65(Cpu::Mos6502),
             ".pushcpu\n.setcpu \"65816\"\n jsl $123456\n.popcpu\n lda #1\n sta $20\n.byte \"lda\"\n",
             vec![

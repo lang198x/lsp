@@ -12,7 +12,6 @@ pub struct Documentation {
 }
 
 const AMOS: &str = "AMOS Professional User Guide (Lang198x provenance: https://github.com/lang198x/amos/blob/a2f514e04ef7b44c5a5da30ed73fc05f2cbad31f/docs/provenance.md)";
-const Z80: &str = "Zilog Z80 CPU User Manual, UM0080, instruction set";
 const WDC: &str = "WDC, Programming the 65816, instruction reference";
 const CA: &str = "ca65 Users Guide, control commands (https://cc65.github.io/doc/ca65.html)";
 
@@ -38,34 +37,7 @@ pub(crate) fn entry(profile: Profile, word: &str) -> Option<Documentation> {
             "END" => ("End", "Stop the program.", AMOS),
             _ => return None,
         },
-        Profile::PasmoNext013 | Profile::SjasmPlus124 => match key.as_str() {
-            "CALL" => (
-                "CALL [condition,] address",
-                "Push the return address and jump to the subroutine. A conditional call does this only when its flag condition holds.",
-                "Zilog Z80 CPU User Manual, CALL nn and CALL cc, nn: https://www.zilog.com/docs/z80/um0080.pdf#page=294",
-            ),
-            "LD" => (
-                "LD destination, source",
-                "Copy the source value to the destination. Legal pairs depend on the addressing modes.",
-                Z80,
-            ),
-            "JP" => (
-                "JP [condition,] address",
-                "Jump to an address, optionally when a flag condition holds.",
-                Z80,
-            ),
-            "NOP" => (
-                "NOP",
-                "Advance to the next instruction without changing the flags.",
-                Z80,
-            ),
-            "ORG" => (
-                "ORG address",
-                "Set the assembly origin for following code.",
-                "Lang198x Z80 dialect profiles: https://github.com/lang198x/z80-asm/blob/aa6e760becddf1ff5a758f0b2cdc89a11f57b185/crates/z80-asm/src/profile.rs",
-            ),
-            _ => return None,
-        },
+        Profile::PasmoNext013 | Profile::SjasmPlus124 => crate::z80_help::entry(&key)?,
         // Blitz has entries of its own, from its tables.
         Profile::AmiBlitz3150 | Profile::BlitzBasic210 => return None,
         Profile::Ca65(cpu) => match key.as_str() {
