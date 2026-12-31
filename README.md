@@ -25,7 +25,7 @@ The authoritative [Cpu::ALL list](https://github.com/lang198x/ca65/blob/757c8cea
 
 The server never reads files named in source. It handles decimal literal conditions through the front end and stops at unresolved assembler state, includes or packages. It marks partial analysis and omits macro-generated locations that cannot be mapped safely. Expansion limits are 50,000 lines, 2 MiB of expanded text and 32 nested macros. Lowering and linking stay in Asm198x.
 
-Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis::hover(byte)` on classified tokens. Ranges are half-open byte offsets in the current snapshot. The server negotiates Markdown or plain text and translates UTF-16 positions. The initial catalogue covers AMOS Print, Wait Key, Cls and End, Z80 LD, JP, NOP and ORG, and ca65 LDA, STA, JSL, .byte, .setcpu, .pushcpu and .popcpu. Other tokens return no hover. Summaries describe representative syntax and cite the reference. They make no encoding or timing claims.
+Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis::hover(byte)` on classified tokens. Ranges are half-open byte offsets in the current snapshot. The server negotiates Markdown or plain text and translates UTF-16 positions. The initial catalogue covers AMOS Print, Wait Key, Cls and End, every Zilog Z80 instruction with SLL and the common Z80 directives, and ca65 LDA, STA, JSL, .byte, .setcpu, .pushcpu and .popcpu. Other tokens return no hover. Summaries describe representative syntax and cite the reference. They make no encoding or timing claims.
 
 ## Completion and signature help
 

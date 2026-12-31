@@ -140,6 +140,7 @@ mod ca65;
 mod hover;
 pub use hover::Documentation;
 pub mod pasmonext_project;
+mod z80_help;
 impl Analysis {
     pub fn cpu_at(&self, byte: usize) -> Option<Cpu> {
         self.findings
