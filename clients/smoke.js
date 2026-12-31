@@ -54,11 +54,14 @@ exports.run = async function () {
         .map(item => item.range?.replacing ?? item.range).find(Boolean)
       return range && doc.getText(range) === typed
     })
-    if (name === 'demo.amos.txt') {
+    const [starts, active] = {
+      'demo.amos.txt': ['Ink number', 1], 'demo.asm': ['LD BC', 1], 'demo.ca65': ['LDA address', 0]
+    }[name] ?? []
+    if (starts) {
       await until(name + ' signature help', async () => {
         const help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', doc.uri, end, ',')
         const form = help?.signatures[help.activeSignature]
-        return form?.label.startsWith('Ink number') && help.activeParameter === 1 && form.parameters.length > 1
+        return form?.label.startsWith(starts) && help.activeParameter === active && form.parameters.length > active
       })
     }
     console.log(name + ' completion passed')

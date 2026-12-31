@@ -1,6 +1,6 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion as you type and signature help for AMOS and Blitz. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion and signature help as you type. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
 
 | Profile | Outline | Analysis |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis:
 
 ## Completion and signature help
 
-Every profile has completion. Signature help is for AMOS and Blitz so far, and assembly source gets an empty answer.
+Every profile has completion and signature help. If nothing that is listed fits what you have typed, you get no signature, not a guess.
 
 ### AMOS
 
@@ -54,6 +54,10 @@ The items of a type, such as `x` in `ship\x`, are not suggested, and neither is 
 - **Instructions and directives:** you get the ones that your dialect and CPU have. `savetap` is there for SjASMPlus and not for PasmoNext, and `jsl` appears once `.setcpu` or `.p816` selects the 65816. Type in capitals to get capitals.
 - **Operands:** labels, and the registers or conditions that suit the instruction. `jr n` offers `nz` and `nc`, and `lda (ptr),` offers only `y`.
 - **Names:** labels, assigned names and macros from the open file. SjASMPlus's `.local` labels and ca65's `@cheap` ones appear only where they can be reached. A name from inside a macro, module, procedure or scope is offered only inside it.
+
+- **Signatures:** `jr nz,` shows `JR NZ | Z | NC | C, address` with the address marked, and `lda (ptr),` shows `LDA (address), Y`. The forms come from [isa198x](https://github.com/isa198x/isa198x), so they follow the CPU. `register` means `A`, `B`, `C`, `D`, `E`, `H` or `L`.
+
+Signatures cover instructions, and not directives or macros. An assembler's own extra forms, such as SjASMPlus's `ld bc,de`, have none. Nor do the Spectrum Next's additions to instructions that the Z80 has too, such as `add hl,a`.
 
 Names from an included file are not suggested, because the server does not read other files. Z80N instructions are not suggested for SjASMPlus, whose profile here is the plain Z80. After a ca65 line that needs an include, the server follows the CPU commands as they come, without deciding any `.if`.
 

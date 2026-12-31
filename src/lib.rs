@@ -138,6 +138,7 @@ pub use assist::{Completion, CompletionKind, SignatureHelp, SignatureInformation
 pub use lang198x_ca65::Cpu;
 mod ca65;
 mod hover;
+mod operands;
 pub use hover::Documentation;
 pub mod pasmonext_project;
 mod z80_help;
