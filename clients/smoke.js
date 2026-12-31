@@ -15,10 +15,10 @@ async function until(description, check) {
 exports.run = async function () {
   console.log('Testing VS Code ' + vscode.version)
   await vscode.extensions.getExtension('lang198x.lang198x-client').activate()
-  for (const [name, initial, broken, fixed, symbol, word] of [
-    ['demo.amos.txt', 'Score=1', 'Score=', 'Bonus=2:Print Bonus', 'Bonus', 'Print'],
-    ['demo.asm', 'start: nop', 'start: ld a,(', 'finish: ld a,1', 'finish', 'ld'],
-    ['demo.ca65', 'start: lda #1', 'start: lda #', 'finish: lda #2', 'finish', 'lda']
+  for (const [name, initial, broken, fixed, symbol, word, use] of [
+    ['demo.amos.txt', 'Score=1', 'Score=', 'Bonus=2:Print Bonus', 'Bonus', 'Print', 'Ink 1,Bon'],
+    ['demo.asm', 'start: nop', 'start: ld a,(', 'finish: ld a,1', 'finish', 'ld', ' ld hl,fin'],
+    ['demo.ca65', 'start: lda #1', 'start: lda #', 'finish: lda #2', 'finish', 'lda', ' lda fin']
   ]) {
     const file = path.join(process.env.LANG198X_SMOKE_DIR, name)
     fs.writeFileSync(file, initial, { flag: 'wx' })
@@ -42,23 +42,25 @@ exports.run = async function () {
       return hits?.some(hit => hit.range && doc.getText(hit.range) === word &&
         hit.contents.some(part => part.value?.includes('Source:')))
     })
+    const typing = fixed + '\n' + use
+    assert(await editor.edit(e => e.insert(doc.lineAt(0).range.end, '\n' + use)))
+    assert.equal(doc.getText(), typing)
+    const end = doc.lineAt(1).range.end
+    const typed = symbol.slice(0, 3)
+    await until(name + ' completion', async () => {
+      const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, end)
+      const range = list?.items.filter(item => item.label === symbol)
+        .map(item => item.range?.replacing ?? item.range).find(Boolean)
+      return range && doc.getText(range) === typed
+    })
     if (name === 'demo.amos.txt') {
-      const typing = 'Bonus=2:Ink 1,Bon'
-      assert(await replace(typing))
-      const end = new vscode.Position(0, typing.length)
-      await until(name + ' completion', async () => {
-        const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, end)
-        const item = list?.items.find(item => item.label === 'Bonus' && item.kind === vscode.CompletionItemKind.Variable)
-        const range = item?.range?.replacing ?? item?.range
-        return range && doc.getText(range) === 'Bon'
-      })
       await until(name + ' signature help', async () => {
         const help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', doc.uri, end, ',')
         const form = help?.signatures[help.activeSignature]
         return form?.label.startsWith('Ink number') && help.activeParameter === 1 && form.parameters.length > 1
       })
-      console.log(name + ' completion and signature help passed')
     }
+    console.log(name + ' completion passed')
     assert(doc.isDirty)
     assert.equal(fs.readFileSync(file, 'utf8'), initial)
     console.log(name + ' unsaved repair, outline and hover passed')

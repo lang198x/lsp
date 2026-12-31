@@ -54,7 +54,7 @@ fn lifecycle() {
     assert_eq!(r[0]["error"]["code"], -32002);
     assert_eq!(
         r[1]["result"]["capabilities"],
-        json!({"hoverProvider":true,"completionProvider":{},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
+        json!({"hoverProvider":true,"completionProvider":{"triggerCharacters":[".","@"]},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
     );
     assert_eq!(r[2]["id"], "abc");
     assert_eq!(r[2]["error"]["code"], -32601);

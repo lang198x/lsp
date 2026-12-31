@@ -87,6 +87,7 @@ fn only_what_fits_the_place() {
         "Print \"Pri|nt\"",
         "Print 1|",
         "Print $F|",
+        "A=1.|",
         "Print 3 Pri|",
         "Print A Pri|",
         "Procedure Pri|",
@@ -222,14 +223,11 @@ fn hover_documentation_is_shared() {
 
 #[test]
 fn other_profiles_and_old_snapshots_get_nothing() {
-    for profile in [
-        Profile::PasmoNext013,
-        Profile::SjasmPlus124,
-        Profile::Ca65(Cpu::Mos6502),
-    ] {
-        assert_eq!(at("Pr|", profile, |a, s, i| a.completions(s, i)), []);
-        assert_eq!(at("Ink |", profile, |a, s, i| a.signature_help(s, i)), None);
-    }
+    assert_eq!(
+        at("Ink |", Profile::PasmoNext013, |a, s, i| a
+            .signature_help(s, i)),
+        None
+    );
     let old = Source {
         uri: "a",
         text: "Ink 1",

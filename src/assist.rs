@@ -1,4 +1,4 @@
-//! Completion and signature help for AMOS, from a position in one snapshot.
+//! Completion, and signature help for AMOS, from a position in one snapshot.
 use crate::adapters::OutlineAnalysis;
 use crate::amos_names::{Name, NameKind, Names};
 use crate::{Documentation, Profile, Source};
@@ -20,6 +20,9 @@ pub enum CompletionKind {
     Variable,
     Procedure,
     Label,
+    Macro,
+    Register,
+    Condition,
 }
 
 /// One suggestion. Put `label` in place of `replace`.
@@ -50,33 +53,34 @@ pub struct SignatureHelp {
 }
 
 impl OutlineAnalysis {
-    fn is_amos(&self, source: &Source<'_>, at: usize) -> bool {
+    fn is_current(&self, source: &Source<'_>, at: usize) -> bool {
         let analysis = self.analysis();
-        analysis.profile == Profile::AmosPro200
-            && analysis.uri == source.uri
+        analysis.uri == source.uri
             && analysis.revision == source.revision
             && source.text.is_char_boundary(at)
     }
 
     /// What could go at a byte of the source, best first.
     ///
-    /// Empty in a comment or a string, where nothing is known to fit, for a
-    /// profile without completion, and if `source` is not the snapshot that was
-    /// analysed.
+    /// Empty in a comment or a string, where nothing is known to fit, and if
+    /// `source` is not the snapshot that was analysed.
     #[must_use]
     pub fn completions(&self, source: &Source<'_>, at: usize) -> Vec<Completion> {
-        if self.is_amos(source, at) {
+        if !self.is_current(source, at) {
+            Vec::new()
+        } else if self.analysis().profile == Profile::AmosPro200 {
             Request::new(source.text, at, &self.names).completions()
         } else {
-            Vec::new()
+            crate::assembly::completions(self.analysis(), source.text, at)
         }
     }
 
     /// The forms of the command around a byte of the source, and the value that
-    /// the byte is in. `None` if no form that AMOS lists fits.
+    /// the byte is in. `None` if no form that AMOS lists fits, or if the source
+    /// is not AMOS.
     #[must_use]
     pub fn signature_help(&self, source: &Source<'_>, at: usize) -> Option<SignatureHelp> {
-        if !self.is_amos(source, at) {
+        if self.analysis().profile != Profile::AmosPro200 || !self.is_current(source, at) {
             return None;
         }
         let found = amos::value_at(source.text, Edition::AmosPro, at)?;
@@ -405,6 +409,10 @@ impl<'a> Request<'a> {
     fn commands(&self, place: Place, start: usize, found: &mut Vec<Completion>) {
         let typed = &self.line[start..self.caret];
         let is_statement = match place {
+            // The digits after `1.` are still to come.
+            Place::Joining(_) if typed.is_empty() && !self.line[..start].ends_with([' ', ')']) => {
+                return;
+            }
             Place::Joining(words) => {
                 let words = words.iter().filter(|word| starts_with(word, typed));
                 found.extend(words.map(|word| Completion {

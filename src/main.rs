@@ -178,7 +178,11 @@ impl Server {
             .filter_map(|(index, item)| {
                 let kind = match item.kind {
                     CompletionKind::Command => 14, // Keyword.
-                    CompletionKind::Function | CompletionKind::Procedure => 3,
+                    CompletionKind::Function
+                    | CompletionKind::Procedure
+                    | CompletionKind::Macro => 3,
+                    CompletionKind::Register => 21,  // Constant.
+                    CompletionKind::Condition => 20, // Enum member.
                     CompletionKind::Variable => 6,
                     CompletionKind::Label => 18, // Reference. LSP has no label kind.
                 };
@@ -399,7 +403,7 @@ fn run() -> io::Result<bool> {
                         .and_then(V::as_bool)
                         .unwrap_or(false);
                     phase = Phase::Running;
-                    json!({"id":id,"result":{"capabilities":{"hoverProvider":true,"completionProvider":{},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
+                    json!({"id":id,"result":{"capabilities":{"hoverProvider":true,"completionProvider":{"triggerCharacters":[".","@"]},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
                 }
                 (Phase::New, _) => error(id, -32002, "Server not initialized"),
                 (Phase::Running, "textDocument/hover") => json!({"id":id,"result":server.hover(p)}),
