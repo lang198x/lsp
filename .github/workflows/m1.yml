@@ -56,3 +56,4 @@ jobs:
           cargo build --locked --manifest-path "$RUNNER_TEMP/upstream/asm/Cargo.toml" --bin asm198x --target-dir target
           export AMOS_CLI="$PWD/target/debug/lang198x-amos" ASM_CLI="$PWD/target/debug/asm198x"
           cargo test --locked --test stdio corpus_parity -- --ignored --nocapture
+          cargo test --locked --lib every_form_assembles -- --ignored

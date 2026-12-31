@@ -34,10 +34,13 @@ local function run()
       if found.label==case[5] then item = found end
     end
     assert(item and item.textEdit.range.start.character==#case[7]-3, 'wrong completion')
-    if case[1] == 'demo.amos.txt' then
+    local wanted = ({
+      ['demo.amos.txt'] = {'Ink number', 1}, ['demo.asm'] = {'LD BC', 1}, ['demo.ca65'] = {'LDA address', 0}
+    })[case[1]]
+    if wanted then
       local help = ask('signatureHelp')
       local form = help.signatures[help.activeSignature+1]
-      assert(form.label:find('^Ink number') and help.activeParameter==1 and #form.parameters>1, 'wrong signature')
+      assert(vim.startswith(form.label, wanted[1]) and help.activeParameter==wanted[2] and #form.parameters>wanted[2], 'wrong signature')
     end
     print(case[1] .. ' completion passed')
     assert(vim.bo[buf].modified and vim.fn.readfile(file)[1]==case[2])

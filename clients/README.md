@@ -36,7 +36,7 @@ dofile('/absolute/path/to/lsp/clients/nvim.lua')
 
 The Neovim example recognises .ab3 and .ca65, and claims .asm for Z80. Narrow the pattern if you edit other dialects. Check attached clients with `:checkhealth vim.lsp`. Use `:lua vim.lsp.buf.document_symbol()` for the outline. Avoid also starting the server through a plugin.
 
-Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in AMOS, AmiBlitz 3, Z80 and ca65 after an edit, with completion in all four, and signature help in AMOS.
+Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in AMOS, AmiBlitz 3, Z80 and ca65 after an edit, with completion in all four, and signature help in AMOS, Z80 and ca65.
 
 ## Reproduce the checks
 
@@ -48,6 +48,9 @@ Open a saved .amos.txt file containing `Score=1`. Remove the value, check the di
 
 ```sh
 cargo test --locked --test stdio corpus_parity -- --ignored --nocapture
+cargo test --locked --lib every_form_assembles -- --ignored
 ```
+
+The second command assembles every form that signature help can show.
 
 Rust and stdio compare source identity, kind, severity, message and both ends of each range. CLI output exposes one-based starts. Asm198x stops on its first error. The test compares only that first error for assembly and maps error to invalid for these malformed operands and separators. Symbol expectations are independent. The normal test suite checks that a one-column displacement fails. Includes, macro expansion, post-lowering errors and native runtime compatibility remain outside these comparisons.

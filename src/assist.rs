@@ -81,9 +81,8 @@ impl OutlineAnalysis {
         }
     }
 
-    /// The forms of the command around a byte of the source, and the value that
-    /// the byte is in. `None` if no form that the language lists fits, or if the
-    /// source is assembly.
+    /// The forms of the command or instruction around a byte of the source, and
+    /// the value that the byte is in. `None` if no form that is listed fits.
     #[must_use]
     pub fn signature_help(&self, source: &Source<'_>, at: usize) -> Option<SignatureHelp> {
         if !self.is_current(source, at) {
@@ -94,7 +93,7 @@ impl OutlineAnalysis {
             profile @ (Profile::AmiBlitz3150 | Profile::BlitzBasic210) => {
                 return crate::blitz::signature_help(profile, source.text, at);
             }
-            _ => return None,
+            _ => return crate::operands::signature_help(self.analysis(), source.text, at),
         }
         let found = amos::value_at(source.text, Edition::AmosPro, at)?;
         let active_signature = found.signature()?;

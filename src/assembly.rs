@@ -56,7 +56,7 @@ static CONTROL: LazyLock<(Vec<&str>, Vec<&str>)> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Copy)]
-enum Language {
+pub(crate) enum Language {
     Z80(&'static z80::Profile),
     Ca65(Cpu),
 }
@@ -69,7 +69,7 @@ enum Place {
 }
 
 impl Language {
-    fn root(self, text: &str) -> Option<SyntaxNode> {
+    pub(crate) fn root(self, text: &str) -> Option<SyntaxNode> {
         match self {
             Self::Z80(profile) => Some(z80::parse(text, *profile).ok()?.tree().root()),
             Self::Ca65(cpu) => {
@@ -394,23 +394,32 @@ fn in_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '@' | '\'')
 }
 
-pub(crate) fn completions(analysis: &Analysis, text: &str, at: usize) -> Vec<Completion> {
-    let (language, profile) = match analysis.profile {
-        Profile::AmosPro200 | Profile::AmiBlitz3150 | Profile::BlitzBasic210 => {
-            return Vec::new();
-        }
-        Profile::PasmoNext013 => (
+/// How to read assembly source at a byte, and the profile for its CPU there.
+pub(crate) fn language_at(
+    analysis: &Analysis,
+    text: &str,
+    at: usize,
+) -> Option<(Language, Profile)> {
+    match analysis.profile {
+        Profile::AmosPro200 | Profile::AmiBlitz3150 | Profile::BlitzBasic210 => None,
+        Profile::PasmoNext013 => Some((
             Language::Z80(&z80::Profile::PASMONEXT_0_1_3),
             analysis.profile,
-        ),
-        Profile::SjasmPlus124 => (
+        )),
+        Profile::SjasmPlus124 => Some((
             Language::Z80(&z80::Profile::SJASMPLUS_1_24_0),
             analysis.profile,
-        ),
+        )),
         Profile::Ca65(cpu) => {
             let cpu = cpu_at(analysis, cpu, text, at);
-            (Language::Ca65(cpu), Profile::Ca65(cpu))
+            Some((Language::Ca65(cpu), Profile::Ca65(cpu)))
         }
+    }
+}
+
+pub(crate) fn completions(analysis: &Analysis, text: &str, at: usize) -> Vec<Completion> {
+    let Some((language, profile)) = language_at(analysis, text, at) else {
+        return Vec::new();
     };
     let line = text[..at].rfind(['\n', '\r']).map_or(0, |found| found + 1);
     let before = text[line..at].trim_end_matches(in_word);
