@@ -35,7 +35,7 @@ dofile('/absolute/path/to/lsp/clients/nvim.lua')
 
 The Neovim example recognises .ca65 and claims .asm for Z80. Narrow the pattern if you edit other dialects. Check attached clients with `:checkhealth vim.lsp`. Use `:lua vim.lsp.buf.document_symbol()` for the outline. Avoid also starting the server through a plugin.
 
-Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in all three languages after an edit, and completion and signature help in AMOS.
+Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in all three languages after an edit, with completion in all three, and signature help in AMOS.
 
 ## Reproduce the checks
 

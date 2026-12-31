@@ -1,11 +1,11 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion and signature help for AMOS. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion as you type and signature help for AMOS. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
 
 | Profile | Outline | Analysis |
 | --- | --- | --- |
 | AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.9.0 checker |
-| PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.74 parser |
+| PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.77 parser |
 | ca65 2.19 | Active source labels | lang198x-ca65 0.0.39 bounded expansion |
 
 ## CPU selection and hover
@@ -28,7 +28,9 @@ Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis:
 
 ## Completion and signature help
 
-AMOS listings have both. Z80 and ca65 source gets empty answers for now.
+Every profile has completion. Signature help is for AMOS only so far, and assembly source gets an empty answer.
+
+### AMOS
 
 - **Commands and functions:** the server suggests what fits the place. A statement gets commands such as `Screen Open`, and a value gets functions such as `Rnd`. After a value, it offers only the words that can join it to more, such as `Then` or `To`.
 - **Names:** variables, procedures, labels and `Def Fn` functions come from the unsaved text. Inside a procedure you see its own names, and what `Shared` and `Global` let in. A variable is suggested once something sets it, such as `=`, `For`, `Dim`, `Input` or `Read`.
@@ -36,7 +38,17 @@ AMOS listings have both. Z80 and ca65 source gets empty answers for now.
 
 Nothing is suggested in a comment or a string. A few commands have rules of their own that AMOS's table leaves out, such as `Print`, so they have no signature. The special words of `Channel`, such as `Bob`, are not suggested after its `To`. AMOS splits a name that starts with one of its words: it reads `Top` as `To` and `p`, so names like that are not suggested either.
 
-Rust hosts can call `OutlineAnalysis::completions` and `OutlineAnalysis::signature_help` with the source that was analysed and a byte in it.
+### Z80 and ca65
+
+- **Instructions and directives:** you get the ones that your dialect and CPU have. `savetap` is there for SjASMPlus and not for PasmoNext, and `jsl` appears once `.setcpu` or `.p816` selects the 65816. Type in capitals to get capitals.
+- **Operands:** labels, and the registers or conditions that suit the instruction. `jr n` offers `nz` and `nc`, and `lda (ptr),` offers only `y`.
+- **Names:** labels, assigned names and macros from the open file. SjASMPlus's `.local` labels and ca65's `@cheap` ones appear only where they can be reached. A name from inside a macro, module, procedure or scope is offered only inside it.
+
+Names from an included file are not suggested, because the server does not read other files. Z80N instructions are not suggested for SjASMPlus, whose profile here is the plain Z80. After a ca65 line that needs an include, the server follows the CPU commands as they come, without deciding any `.if`.
+
+### From Rust
+
+Hosts can call `OutlineAnalysis::completions` and `OutlineAnalysis::signature_help` with the source that was analysed and a byte in it.
 
 ## Try it
 
