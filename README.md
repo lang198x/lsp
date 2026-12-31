@@ -1,10 +1,10 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation. The server uses the same analysis for all three features and refreshes it on unsaved edits or configuration changes.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion and signature help for AMOS. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
 
 | Profile | Outline | Analysis |
 | --- | --- | --- |
-| AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.8.0 checker |
+| AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.9.0 checker |
 | PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.74 parser |
 | ca65 2.19 | Active source labels | lang198x-ca65 0.0.39 bounded expansion |
 
@@ -25,6 +25,18 @@ The authoritative [Cpu::ALL list](https://github.com/lang198x/ca65/blob/757c8cea
 The server never reads files named in source. It handles decimal literal conditions through the front end and stops at unresolved assembler state, includes or packages. It marks partial analysis and omits macro-generated locations that cannot be mapped safely. Expansion limits are 50,000 lines, 2 MiB of expanded text and 32 nested macros. Lowering and linking stay in Asm198x.
 
 Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis::hover(byte)` on classified tokens. Ranges are half-open byte offsets in the current snapshot. The server negotiates Markdown or plain text and translates UTF-16 positions. The initial catalogue covers AMOS Print, Wait Key, Cls and End, Z80 LD, JP, NOP and ORG, and ca65 LDA, STA, JSL, .byte, .setcpu, .pushcpu and .popcpu. Other tokens return no hover. Summaries describe representative syntax and cite the reference. They make no encoding or timing claims.
+
+## Completion and signature help
+
+AMOS listings have both. Z80 and ca65 source gets empty answers for now.
+
+- **Commands and functions:** the server suggests what fits the place. A statement gets commands such as `Screen Open`, and a value gets functions such as `Rnd`. After a value, it offers only the words that can join it to more, such as `Then` or `To`.
+- **Names:** variables, procedures, labels and `Def Fn` functions come from the unsaved text. Inside a procedure you see its own names, and what `Shared` and `Global` let in. A variable is suggested once something sets it, such as `=`, `For`, `Dim`, `Input` or `Read`.
+- **Signatures:** type `Ink 1,` to see `Ink number, number, number` with the second value marked. The list of commands and their values is AMOS Professional's own.
+
+Nothing is suggested in a comment or a string. A few commands have rules of their own that AMOS's table leaves out, such as `Print`, so they have no signature. The special words of `Channel`, such as `Bob`, are not suggested after its `To`. AMOS splits a name that starts with one of its words: it reads `Top` as `To` and `p`, so names like that are not suggested either.
+
+Rust hosts can call `OutlineAnalysis::completions` and `OutlineAnalysis::signature_help` with the source that was analysed and a byte in it.
 
 ## Try it
 

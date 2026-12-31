@@ -23,6 +23,20 @@ local function run()
     local hit = clients()[1]:request_sync('textDocument/hover',
       {textDocument=vim.lsp.util.make_text_document_params(buf),position={line=0,character=column}},5000,buf)
     assert(hit.result.range.start.character==column and hit.result.contents.value:find('Source:'), 'wrong hover')
+    if case[1] == 'demo.amos.txt' then
+      local typing = 'Bonus=2:Ink 1,Bon'
+      change(typing)
+      local function ask(method)
+        return clients()[1]:request_sync('textDocument/' .. method,
+          {textDocument=vim.lsp.util.make_text_document_params(buf),position={line=0,character=#typing}},5000,buf).result
+      end
+      local item = ask('completion').items[1]
+      assert(item.label=='Bonus' and item.textEdit.range.start.character==#typing-3, 'wrong completion')
+      local help = ask('signatureHelp')
+      local form = help.signatures[help.activeSignature+1]
+      assert(form.label:find('^Ink number') and help.activeParameter==1 and #form.parameters>1, 'wrong signature')
+      print(case[1] .. ' completion and signature help passed')
+    end
     assert(vim.bo[buf].modified and vim.fn.readfile(file)[1]==case[2])
     print(case[1] .. ' unsaved repair, outline and hover passed')
     vim.cmd('bwipeout!')

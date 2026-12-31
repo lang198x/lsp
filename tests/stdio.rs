@@ -43,7 +43,7 @@ fn lifecycle() {
             json!({"id":0,"method":"unknown"}),
             init(),
             json!({"method":"initialized","params":{}}),
-            json!({"id":"abc","method":"textDocument/completion"}),
+            json!({"id":"abc","method":"textDocument/rename"}),
             json!({"id":3,"method":"shutdown"}),
             json!({"id":4,"method":"initialize"}),
             json!({"method":"exit"}),
@@ -54,7 +54,7 @@ fn lifecycle() {
     assert_eq!(r[0]["error"]["code"], -32002);
     assert_eq!(
         r[1]["result"]["capabilities"],
-        json!({"hoverProvider":true,"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
+        json!({"hoverProvider":true,"completionProvider":{},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"change":1,"openClose":true}})
     );
     assert_eq!(r[2]["id"], "abc");
     assert_eq!(r[2]["error"]["code"], -32601);
@@ -551,4 +551,69 @@ fn markdown_hover_and_dialect_switch() {
         );
     }
     assert_eq!(r[3]["result"], V::Null);
+}
+
+fn ask(method: &str, id: u32, uri: &str, line: u32, character: u32) -> V {
+    json!({"id":id,"method":format!("textDocument/{method}"),"params":{
+        "textDocument":{"uri":uri},"position":{"line":line,"character":character}}})
+}
+#[test]
+fn completion_and_signature_help() {
+    let uri = "file:///p/a.amos.txt";
+    let client = json!({"textDocument":{
+        "completion":{"completionItem":{"documentationFormat":["markdown"]}},
+        "signatureHelp":{"signatureInformation":{"parameterInformation":{"labelOffsetSupport":true}}}}});
+    let r = exchange(
+        vec![
+            json!({"id":1,"method":"initialize","params":{"capabilities":client}}),
+            // The crab is two UTF-16 units and four bytes.
+            open(uri, "Print \"🦀\"+Uppe : Prin\nInk 1,"),
+            ask("completion", 2, uri, 0, 15),
+            ask("completion", 3, uri, 0, 22),
+            ask("signatureHelp", 4, uri, 1, 6),
+            ask("completion", 5, uri, 9, 0),
+            // Another profile for the same text, without an edit.
+            json!({"method":"workspace/didChangeConfiguration","params":{"settings":{"lang198x":{"documents":{(uri):"pasmonext-0.1.3"}}}}}),
+            ask("completion", 6, uri, 0, 15),
+            ask("signatureHelp", 7, uri, 1, 6),
+            json!({"id":8,"method":"shutdown"}),
+            json!({"method":"exit"}),
+        ],
+        true,
+    );
+    let reply = |id: u32| &r.iter().find(|m| m["id"] == id).unwrap()["result"];
+    let upper = &reply(2)["items"][0];
+    assert_eq!(upper["textEdit"]["newText"], "Upper$");
+    assert_eq!(upper["detail"], "Upper$(text)");
+    assert_eq!(
+        upper["textEdit"]["range"],
+        json!({"start":{"line":0,"character":11},"end":{"line":0,"character":15}})
+    );
+    assert_eq!(reply(3)["items"][0]["label"], "Print");
+    assert_eq!(reply(3)["items"][0]["documentation"]["kind"], "markdown");
+    let help = reply(4);
+    assert_eq!(help["activeParameter"], 1);
+    let form = &help["signatures"][help["activeSignature"].as_u64().unwrap() as usize];
+    assert_eq!(form["label"], "Ink number, number");
+    assert_eq!(form["parameters"][1]["label"], json!([12, 18]));
+    assert_eq!(reply(5), &V::Null);
+    assert_eq!(reply(6)["items"], json!([]));
+    assert_eq!(reply(7), &V::Null);
+}
+#[test]
+fn signature_values_need_label_offsets() {
+    let uri = "file:///p/a.amos.txt";
+    let r = exchange(
+        vec![
+            init(),
+            open(uri, "Ink 1,"),
+            ask("signatureHelp", 2, uri, 0, 6),
+            json!({"id":3,"method":"shutdown"}),
+            json!({"method":"exit"}),
+        ],
+        true,
+    );
+    let form = &r[2]["result"]["signatures"][0];
+    assert!(form["label"].as_str().unwrap().starts_with("Ink "));
+    assert_eq!(form.get("parameters"), None);
 }

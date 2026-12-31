@@ -42,6 +42,23 @@ exports.run = async function () {
       return hits?.some(hit => hit.range && doc.getText(hit.range) === word &&
         hit.contents.some(part => part.value?.includes('Source:')))
     })
+    if (name === 'demo.amos.txt') {
+      const typing = 'Bonus=2:Ink 1,Bon'
+      assert(await replace(typing))
+      const end = new vscode.Position(0, typing.length)
+      await until(name + ' completion', async () => {
+        const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', doc.uri, end)
+        const item = list?.items.find(item => item.label === 'Bonus' && item.kind === vscode.CompletionItemKind.Variable)
+        const range = item?.range?.replacing ?? item?.range
+        return range && doc.getText(range) === 'Bon'
+      })
+      await until(name + ' signature help', async () => {
+        const help = await vscode.commands.executeCommand('vscode.executeSignatureHelpProvider', doc.uri, end, ',')
+        const form = help?.signatures[help.activeSignature]
+        return form?.label.startsWith('Ink number') && help.activeParameter === 1 && form.parameters.length > 1
+      })
+      console.log(name + ' completion and signature help passed')
+    }
     assert(doc.isDirty)
     assert.equal(fs.readFileSync(file, 'utf8'), initial)
     console.log(name + ' unsaved repair, outline and hover passed')

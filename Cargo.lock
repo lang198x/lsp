@@ -28,9 +28,9 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "lang198x-amos"
-version = "0.8.0"
+version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3dc971288466cd246ffedce535da3ce8edf681ac3b364be7df0d182e29531b13"
+checksum = "119909886b615f831459bfa2b0bee66f6fe4fd390359ddbb6a69fc17d036d807"
 dependencies = [
  "format198x-commodore-amiga-amos",
  "lang198x-syntax",

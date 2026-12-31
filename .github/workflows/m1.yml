@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lang198x/amos
-          ref: a2f514e04ef7b44c5a5da30ed73fc05f2cbad31f
+          ref: 31cc304d2860948db9a642e256cca42d0aa2a406
           path: upstream/amos
           persist-credentials: false
       - run: cargo build --locked
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: lang198x/amos
-          ref: a2f514e04ef7b44c5a5da30ed73fc05f2cbad31f
+          ref: 31cc304d2860948db9a642e256cca42d0aa2a406
           path: upstream/amos
           persist-credentials: false
       - uses: actions/checkout@v4
