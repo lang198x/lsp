@@ -61,12 +61,15 @@ pub enum SymbolKind {
     Procedure,
     Function,
     Label,
+    Constant,
+    Macro,
+    Type,
 }
 
 /// Analysis and the kinds of symbols in its document outline.
 pub struct OutlineAnalysis {
     analysis: Analysis,
-    amos_symbol_kinds: Vec<SymbolKind>,
+    symbol_kinds: Vec<SymbolKind>,
     pub(crate) names: Names,
 }
 
@@ -77,7 +80,7 @@ impl OutlineAnalysis {
 
     pub fn symbols(&self) -> impl Iterator<Item = (&Located<Symbol>, SymbolKind)> {
         let kinds = self
-            .amos_symbol_kinds
+            .symbol_kinds
             .iter()
             .copied()
             .chain(std::iter::repeat(SymbolKind::Label));
@@ -91,12 +94,15 @@ pub fn inspect_with_outline(
     profile: Profile,
     extensions: &[&str],
 ) -> OutlineAnalysis {
-    let mut amos_symbol_kinds = Vec::new();
+    let mut symbol_kinds = Vec::new();
     let mut names = Names::default();
     let analysis = analyze(source, profile, |src, p| {
         let uri = src.uri;
         match p {
             Profile::Ca65(cpu) => crate::ca65::inspect(src, cpu),
+            Profile::AmiBlitz3150 | Profile::BlitzBasic210 => {
+                crate::blitz::inspect(src, p, &mut symbol_kinds)
+            }
             Profile::AmosPro200 => {
                 let target = amos::Profile {
                     id: "amos-pro-2.00-observed",
@@ -134,58 +140,68 @@ pub fn inspect_with_outline(
                             bytes: range,
                             value,
                         });
-                        amos_symbol_kinds.push(kind);
+                        symbol_kinds.push(kind);
                     }
                 }
                 out
             }
-            Profile::PasmoNext013 | Profile::SjasmPlus124 => {
-                use z80::ast::{SourceFile, View};
-                let dialect = if p == Profile::PasmoNext013 {
-                    z80::Profile::PASMONEXT_0_1_3
-                } else {
-                    z80::Profile::SJASMPLUS_1_24_0
-                };
-                let parsed = match z80::parse(src.text, dialect) {
-                    Ok(v) => v,
-                    Err(e) => return failure(uri, format!("{e:?}")),
-                };
-                let mut out = diagnostics(uri, &parsed);
-                if let Some(file) = SourceFile::cast(parsed.tree().root()) {
-                    for line in file.lines() {
-                        for statement in line.statements() {
-                            use z80::ast::Statement;
-                            let word = match statement {
-                                Statement::Instruction(i) => i.mnemonic(),
-                                Statement::Directive(d) => d.keyword(),
-                                _ => None,
-                            };
-                            if let Some(t) = word {
-                                crate::hover::record(&mut out, uri, p, &t, 0)
-                            }
-                        }
-                        let Some(token) = line.label().and_then(|l| l.name()) else {
-                            continue;
-                        };
-                        out.symbols.push(Located {
-                            uri: uri.into(),
-                            bytes: bytes(line.syntax().text_range()),
-                            value: Symbol {
-                                name: token.text().into(),
-                                selection: bytes(token.text_range()),
-                            },
-                        });
-                    }
-                }
-                out
-            }
+            Profile::PasmoNext013 | Profile::SjasmPlus124 => z80_findings(src, p),
         }
     });
     OutlineAnalysis {
         analysis,
-        amos_symbol_kinds,
+        symbol_kinds,
         names,
     }
+}
+
+/// Analyse Z80 source. This stands alone so that a host with only Z80 does not
+/// carry the other languages, which more than doubles the browser package.
+fn z80_findings(src: &Source<'_>, p: Profile) -> Findings {
+    let uri = src.uri;
+    use z80::ast::{SourceFile, View};
+    let dialect = if p == Profile::PasmoNext013 {
+        z80::Profile::PASMONEXT_0_1_3
+    } else {
+        z80::Profile::SJASMPLUS_1_24_0
+    };
+    let parsed = match z80::parse(src.text, dialect) {
+        Ok(v) => v,
+        Err(e) => return failure(uri, format!("{e:?}")),
+    };
+    let mut out = diagnostics(uri, &parsed);
+    if let Some(file) = SourceFile::cast(parsed.tree().root()) {
+        for line in file.lines() {
+            for statement in line.statements() {
+                use z80::ast::Statement;
+                let word = match statement {
+                    Statement::Instruction(i) => i.mnemonic(),
+                    Statement::Directive(d) => d.keyword(),
+                    _ => None,
+                };
+                if let Some(t) = word {
+                    crate::hover::record(&mut out, uri, p, &t, 0)
+                }
+            }
+            let Some(token) = line.label().and_then(|l| l.name()) else {
+                continue;
+            };
+            out.symbols.push(Located {
+                uri: uri.into(),
+                bytes: bytes(line.syntax().text_range()),
+                value: Symbol {
+                    name: token.text().into(),
+                    selection: bytes(token.text_range()),
+                },
+            });
+        }
+    }
+    out
+}
+
+/// Analyse one PasmoNext file, for a host that has only those.
+pub(crate) fn inspect_pasmonext(source: &Source<'_>) -> Analysis {
+    analyze(source, Profile::PasmoNext013, z80_findings)
 }
 
 fn amos_symbol(node: SyntaxNode) -> Option<(Symbol, SymbolKind)> {

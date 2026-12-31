@@ -89,7 +89,9 @@ fn span(lines: &documents::Lines, r: &std::ops::Range<usize>) -> Option<V> {
 fn lsp_symbol_kind(kind: SymbolKind) -> u32 {
     match kind {
         SymbolKind::Variable => 13,
-        SymbolKind::Procedure | SymbolKind::Function => 12,
+        SymbolKind::Procedure | SymbolKind::Function | SymbolKind::Macro => 12,
+        SymbolKind::Constant => 14,
+        SymbolKind::Type => 23,  // Struct.
         SymbolKind::Label => 20, // Key. LSP has no label kind.
     }
 }
@@ -181,8 +183,9 @@ impl Server {
                     CompletionKind::Function
                     | CompletionKind::Procedure
                     | CompletionKind::Macro => 3,
-                    CompletionKind::Register => 21,  // Constant.
-                    CompletionKind::Condition => 20, // Enum member.
+                    CompletionKind::Constant | CompletionKind::Register => 21, // Constant.
+                    CompletionKind::Type => 22,                                // Struct.
+                    CompletionKind::Condition => 20,                           // Enum member.
                     CompletionKind::Variable => 6,
                     CompletionKind::Label => 18, // Reference. LSP has no label kind.
                 };
@@ -282,9 +285,7 @@ impl Server {
             ws.associations.extend(local.associations);
         }
         let message = match ws.resolve(&source) {
-            Err(Problem::Ambiguous) => {
-                Some("Choose a dialect profile for this assembly file.".to_string())
-            }
+            Err(Problem::Ambiguous) => Some("Choose a language profile for this file.".to_string()),
             Err(Problem::Unknown(p)) => Some(format!("Unknown language profile: {p}")),
             Err(Problem::Native) => {
                 Some("Use a plain text .amos.txt listing for native AMOS programs.".into())

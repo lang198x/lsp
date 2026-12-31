@@ -1,11 +1,12 @@
 //! Original summaries keyed only by front-end-classified tokens.
 use super::*;
 use lang198x_amos::syntax::SyntaxToken;
+use std::borrow::Cow;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Documentation {
-    pub syntax: &'static str,
-    pub summary: &'static str,
+    pub syntax: Cow<'static, str>,
+    pub summary: Cow<'static, str>,
     pub applies_to: String,
     pub reference: &'static str,
 }
@@ -65,6 +66,8 @@ pub(crate) fn entry(profile: Profile, word: &str) -> Option<Documentation> {
             ),
             _ => return None,
         },
+        // Blitz has entries of its own, from its tables.
+        Profile::AmiBlitz3150 | Profile::BlitzBasic210 => return None,
         Profile::Ca65(cpu) => match key.as_str() {
             "LDA" if cpu.is_mnemonic("lda") => (
                 "LDA operand",
@@ -100,11 +103,13 @@ pub(crate) fn entry(profile: Profile, word: &str) -> Option<Documentation> {
         }
         Profile::PasmoNext013 => "PasmoNext 0.1.3".into(),
         Profile::SjasmPlus124 => "SjASMPlus 1.24.0".into(),
+        Profile::AmiBlitz3150 => "AmiBlitz 3.15.0".into(),
+        Profile::BlitzBasic210 => "Blitz Basic 2.10".into(),
         Profile::Ca65(cpu) => format!("ca65 2.19 / {}", cpu.name()),
     };
     Some(Documentation {
-        syntax,
-        summary,
+        syntax: syntax.into(),
+        summary: summary.into(),
         applies_to,
         reference,
     })

@@ -8,6 +8,8 @@ pub enum Profile {
     AmosPro200,
     PasmoNext013,
     SjasmPlus124,
+    AmiBlitz3150,
+    BlitzBasic210,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Problem {
@@ -54,6 +56,8 @@ impl Workspace {
             Some("amos-pro-2.00-observed") => Ok(Profile::AmosPro200),
             Some("pasmonext-0.1.3") => Ok(Profile::PasmoNext013),
             Some("sjasmplus-1.24.0") => Ok(Profile::SjasmPlus124),
+            Some("amiblitz-3.15.0") => Ok(Profile::AmiBlitz3150),
+            Some("blitz-basic-2.10") => Ok(Profile::BlitzBasic210),
             Some("ca65") => Ok(Profile::Ca65(Cpu::Mos6502)),
             Some(id) if id.starts_with("ca65:") => Cpu::named(&id[5..])
                 .map(Profile::Ca65)
@@ -63,6 +67,11 @@ impl Workspace {
                 Ok(Profile::Ca65(Cpu::Mos6502))
             }
             None if s.language == "amos" || lower.ends_with(".amos.txt") => Ok(Profile::AmosPro200),
+            None if lower.ends_with(".ab3") => Ok(Profile::AmiBlitz3150),
+            // These are saved as tokens or as text, by either version.
+            None if s.language == "blitz" || lower.ends_with(".bb") || lower.ends_with(".bb2") => {
+                Err(Problem::Ambiguous)
+            }
             None if s.language == "z80" || lower.ends_with(".asm") || lower.ends_with(".z80") => {
                 Err(Problem::Ambiguous)
             }
@@ -122,6 +131,7 @@ mod adapters;
 mod amos_names;
 mod assembly;
 mod assist;
+mod blitz;
 pub use adapters::{OutlineAnalysis, SymbolKind, inspect, inspect_with_outline};
 pub use assist::{Completion, CompletionKind, SignatureHelp, SignatureInformation};
 

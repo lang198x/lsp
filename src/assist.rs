@@ -1,4 +1,5 @@
-//! Completion, and signature help for AMOS, from a position in one snapshot.
+//! Completion and signature help from a position in one snapshot. AMOS is here,
+//! and the other languages are in modules of their own.
 use crate::adapters::OutlineAnalysis;
 use crate::amos_names::{Name, NameKind, Names};
 use crate::{Documentation, Profile, Source};
@@ -23,6 +24,8 @@ pub enum CompletionKind {
     Macro,
     Register,
     Condition,
+    Constant,
+    Type,
 }
 
 /// One suggestion. Put `label` in place of `replace`.
@@ -67,21 +70,31 @@ impl OutlineAnalysis {
     #[must_use]
     pub fn completions(&self, source: &Source<'_>, at: usize) -> Vec<Completion> {
         if !self.is_current(source, at) {
-            Vec::new()
-        } else if self.analysis().profile == Profile::AmosPro200 {
-            Request::new(source.text, at, &self.names).completions()
-        } else {
-            crate::assembly::completions(self.analysis(), source.text, at)
+            return Vec::new();
+        }
+        match self.analysis().profile {
+            Profile::AmosPro200 => Request::new(source.text, at, &self.names).completions(),
+            profile @ (Profile::AmiBlitz3150 | Profile::BlitzBasic210) => {
+                crate::blitz::completions(profile, source.text, at)
+            }
+            _ => crate::assembly::completions(self.analysis(), source.text, at),
         }
     }
 
     /// The forms of the command around a byte of the source, and the value that
-    /// the byte is in. `None` if no form that AMOS lists fits, or if the source
-    /// is not AMOS.
+    /// the byte is in. `None` if no form that the language lists fits, or if the
+    /// source is assembly.
     #[must_use]
     pub fn signature_help(&self, source: &Source<'_>, at: usize) -> Option<SignatureHelp> {
-        if self.analysis().profile != Profile::AmosPro200 || !self.is_current(source, at) {
+        if !self.is_current(source, at) {
             return None;
+        }
+        match self.analysis().profile {
+            Profile::AmosPro200 => {}
+            profile @ (Profile::AmiBlitz3150 | Profile::BlitzBasic210) => {
+                return crate::blitz::signature_help(profile, source.text, at);
+            }
+            _ => return None,
         }
         let found = amos::value_at(source.text, Edition::AmosPro, at)?;
         let active_signature = found.signature()?;

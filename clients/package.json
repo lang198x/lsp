@@ -17,7 +17,7 @@
           "description": "Absolute path to lang198x-lsp. Reload the window after changing."
         },
         "lang198x.associations": {
-          "type": "object", "default": { ".amos.txt": "amos-pro-2.00-observed", ".ca65": "ca65:6502" },
+          "type": "object", "default": { ".amos.txt": "amos-pro-2.00-observed", ".ca65": "ca65:6502", ".ab3": "amiblitz-3.15.0" },
           "additionalProperties": { "type": "string" },
           "description": "Map file suffixes to profiles. Add .asm to opt in to Z80 assembly. Reload after changing."
         }

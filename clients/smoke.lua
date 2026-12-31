@@ -3,7 +3,8 @@ local function run()
   for _, case in ipairs({
     {'demo.amos.txt','Score=1','Score=','Bonus=2:Print Bonus','Bonus','Print','Ink 1,Bon'},
     {'demo.asm','start: nop','start: ld a,(','finish: ld a,1','finish','ld',' ld hl,fin'},
-    {'demo.ca65','start: lda #1','start: lda #','finish: lda #2','finish','lda',' lda fin'}
+    {'demo.ca65','start: lda #1','start: lda #','finish: lda #2','finish','lda',' lda fin'},
+    {'demo.ab3','.start:NPrint 1','.start:NPrint (','.finish:NPrint 2','finish','NPrint','Goto fin'}
   }) do
     local file = vim.fn.tempname() .. case[1]
     vim.fn.writefile({case[2]}, file)
