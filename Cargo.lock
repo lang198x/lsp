@@ -21,6 +21,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5835acd4323ccc67882049de0ca5d4ade7db7d906fb80743b9d3058b86896263"
 
 [[package]]
+name = "format198x-commodore-amiga-blitz"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0c0069e40492ee234eabc67bb5ff8a13e2e81b2d1d01d65f8d98704b3d6aa44"
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -33,6 +39,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "119909886b615f831459bfa2b0bee66f6fe4fd390359ddbb6a69fc17d036d807"
 dependencies = [
  "format198x-commodore-amiga-amos",
+ "lang198x-syntax",
+]
+
+[[package]]
+name = "lang198x-blitz"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1da6c90ae6a2406307d8eb1ec26be7728a7b7f7192fd6a951615780cf9c6d3de"
+dependencies = [
+ "format198x-commodore-amiga-blitz",
  "lang198x-syntax",
 ]
 
@@ -50,6 +66,7 @@ name = "lang198x-lsp"
 version = "0.1.0"
 dependencies = [
  "lang198x-amos",
+ "lang198x-blitz",
  "lang198x-ca65",
  "lang198x-z80-asm",
  "serde_json",

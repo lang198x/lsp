@@ -5,7 +5,7 @@ Build from the repository root with `cargo build --locked` on stable Rust. Use t
 ## VS Code
 
 1. Run `npm ci --prefix clients --ignore-scripts`. Keep the [AMOS highlighting extension](https://github.com/lang198x/amos/tree/main/editors/vscode) installed. This client contributes no grammars or file types.
-2. In user settings, replace the path below. The default covers AMOS text and .ca65 (6502). Add assembly suffixes only for projects that use them.
+2. In user settings, replace the path below. The default covers AMOS text, .ab3 (AmiBlitz 3) and .ca65 (6502). Add assembly suffixes only for projects that use them.
 3. Launch a development window from the repository root with `code --extensionDevelopmentPath="$PWD/clients" /path/to/project`. Use a trusted project. Reload the window after configuration changes.
 
 ```json
@@ -13,6 +13,7 @@ Build from the repository root with `cargo build --locked` on stable Rust. Use t
   "lang198x.serverPath": "/absolute/path/to/target/debug/lang198x-lsp",
   "lang198x.associations": {
     ".amos.txt": "amos-pro-2.00-observed",
+    ".ab3": "amiblitz-3.15.0",
     ".ca65": "ca65:6502",
     ".s": "ca65:65816",
     ".asm": "pasmonext-0.1.3",
@@ -33,9 +34,9 @@ vim.g.lang198x_ca65 = 'ca65:6502' -- or 'ca65:65816'
 dofile('/absolute/path/to/lsp/clients/nvim.lua')
 ```
 
-The Neovim example recognises .ca65 and claims .asm for Z80. Narrow the pattern if you edit other dialects. Check attached clients with `:checkhealth vim.lsp`. Use `:lua vim.lsp.buf.document_symbol()` for the outline. Avoid also starting the server through a plugin.
+The Neovim example recognises .ab3 and .ca65, and claims .asm for Z80. Narrow the pattern if you edit other dialects. Check attached clients with `:checkhealth vim.lsp`. Use `:lua vim.lsp.buf.document_symbol()` for the outline. Avoid also starting the server through a plugin.
 
-Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in all three languages after an edit, with completion in all three, and signature help in AMOS.
+Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in AMOS, AmiBlitz 3, Z80 and ca65 after an edit, with completion in all four, and signature help in AMOS.
 
 ## Reproduce the checks
 

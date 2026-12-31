@@ -1,6 +1,6 @@
 //! PasmoNext source analysis for hosts with an in-memory project and a separate assembler.
 
-use crate::{Analysis, Located, Profile, Source, inspect};
+use crate::{Analysis, Located, Source};
 
 /// An authoritative diagnostic from the host's assembler.
 pub struct AssemblerDiagnostic<'a> {
@@ -57,7 +57,7 @@ pub fn inspect_project<'a>(
         revision,
         files: files
             .iter()
-            .map(|file| inspect(file, Profile::PasmoNext013, &[]))
+            .map(crate::adapters::inspect_pasmonext)
             .collect(),
         assembly: report
             .filter(|report| report.revision == revision)

@@ -396,7 +396,9 @@ fn in_word(c: char) -> bool {
 
 pub(crate) fn completions(analysis: &Analysis, text: &str, at: usize) -> Vec<Completion> {
     let (language, profile) = match analysis.profile {
-        Profile::AmosPro200 => return Vec::new(),
+        Profile::AmosPro200 | Profile::AmiBlitz3150 | Profile::BlitzBasic210 => {
+            return Vec::new();
+        }
         Profile::PasmoNext013 => (
             Language::Z80(&z80::Profile::PASMONEXT_0_1_3),
             analysis.profile,

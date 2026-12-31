@@ -1,10 +1,11 @@
 # Lang198x LSP
 
-A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion as you type and signature help for AMOS. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
+A standalone Rust language server for vintage programming languages, with reusable analysis for [Studio198x](https://github.com/studio198x/studio198x) and other hosts. **Editor preview.** Open a text listing to receive live diagnostics, a document outline and hover documentation, with completion as you type and signature help for AMOS and Blitz. The server uses the same analysis for every feature and refreshes it on unsaved edits or configuration changes.
 
 | Profile | Outline | Analysis |
 | --- | --- | --- |
 | AMOS Professional 2.00 | Named assignments, including nested ones | lang198x-amos 0.9.0 checker |
+| AmiBlitz 3.15.0 and Blitz Basic 2.10 | Labels, procedures, macros, `NEWTYPE`s and constants | lang198x-blitz 0.1.9 parser |
 | PasmoNext 0.1.3 and SjASMPlus 1.24.0 | Source labels | lang198x-z80-asm 0.3.77 parser |
 | ca65 2.19 | Active source labels | lang198x-ca65 0.0.39 bounded expansion |
 
@@ -28,7 +29,7 @@ Rust hosts can call `Analysis::cpu_at(byte)` on active ca65 lines and `Analysis:
 
 ## Completion and signature help
 
-Every profile has completion. Signature help is for AMOS only so far, and assembly source gets an empty answer.
+Every profile has completion. Signature help is for AMOS and Blitz so far, and assembly source gets an empty answer.
 
 ### AMOS
 
@@ -37,6 +38,16 @@ Every profile has completion. Signature help is for AMOS only so far, and assemb
 - **Signatures:** type `Ink 1,` to see `Ink number, number, number` with the second value marked. The list of commands and their values is AMOS Professional's own.
 
 Nothing is suggested in a comment or a string. A few commands have rules of their own that AMOS's table leaves out, such as `Print`, so they have no signature. The special words of `Channel`, such as `Bob`, are not suggested after its `To`. AMOS splits a name that starts with one of its words: it reads `Top` as `To` and `p`, so names like that are not suggested either.
+
+### Blitz
+
+- **Commands and functions:** you get the ones that your version has, spelled its way. AmiBlitz 3 cares about capitals, so `npr` becomes `NPrint`.
+- **Names:** variables, procedures, labels, macros, constants after `#`, and types after a dot. A procedure sees its own variables, and those that `SHARED` lets in. Everything but a label has to be made above the caret, as Blitz reads a program from the top.
+- **Signatures:** `LoadBank 1,` shows `LoadBank bank#, filename$` with the second value marked. The names come from AmiBlitz 3's own help. Blitz Basic 2.10 has no such help, so you see types, such as `LoadBank word, text`.
+
+The items of a type, such as `x` in `ship\x`, are not suggested, and neither is 68000 assembly. Words that the compiler handles itself, such as `If`, have no signature.
+
+`.ab3` files use AmiBlitz 3. Choose a version for `.bb` and `.bb2` with `amiblitz-3.15.0` or `blitz-basic-2.10`, and only for files saved as plain text. Most are saved with a number for each command, which an editor cannot show. A finding that depends on a macro, another file or a library is a hint, not an error.
 
 ### Z80 and ca65
 

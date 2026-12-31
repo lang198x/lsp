@@ -9,9 +9,9 @@ trap 'rm -rf "$tmp"' EXIT
 export LANG198X_SMOKE_DIR="$tmp"
 mkdir -p "$tmp/data/User" "$tmp/extensions"
 cp -R "$AMOS_EXTENSION" "$tmp/extensions/lang198x.lang198x-amos-0.3.1"
-echo '{"lang198x.associations":{".ca65":"ca65:6502",".asm":"pasmonext-0.1.3"}}' > "$tmp/data/User/settings.json"
+echo '{"lang198x.associations":{".ca65":"ca65:6502",".ab3":"amiblitz-3.15.0",".asm":"pasmonext-0.1.3"}}' > "$tmp/data/User/settings.json"
 timeout 120 "$CODE" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
   --user-data-dir="$tmp/data" --extensions-dir="$tmp/extensions" \
   --extensionDevelopmentPath="$PWD/clients" --extensionTestsPath="$PWD/clients/smoke.js"
 test -s "$tmp/passed"
-echo "VS Code $(cat "$tmp/passed") passed AMOS, Z80 and ca65"
+echo "VS Code $(cat "$tmp/passed") passed AMOS, Blitz, Z80 and ca65"

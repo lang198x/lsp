@@ -617,3 +617,45 @@ fn signature_values_need_label_offsets() {
     assert!(form["label"].as_str().unwrap().starts_with("Ink "));
     assert_eq!(form.get("parameters"), None);
 }
+
+#[test]
+fn blitz_in_the_editor() {
+    let uri = "file:///p/a.ab3";
+    let r = exchange(
+        vec![
+            init(),
+            open(uri, "a.craft\n.finish:LoadBank 1,"),
+            symbols(uri, 2),
+            ask("signatureHelp", 3, uri, 1, 19),
+            ask("completion", 4, uri, 1, 11),
+            ask("hover", 5, uri, 1, 9),
+            open("file:///p/a.bb2", "Print 1"),
+            json!({"id":6,"method":"shutdown"}),
+            json!({"method":"exit"}),
+        ],
+        true,
+    );
+    // An unknown type may be in another file, so it is only a hint.
+    assert_eq!(r[1]["params"]["diagnostics"][0]["severity"], 4);
+    let reply = |id: u32| &r.iter().find(|m| m["id"] == id).unwrap()["result"];
+    assert_eq!(reply(2)[0]["name"], "finish");
+    assert_eq!(reply(3)["activeParameter"], 1);
+    let labels: Vec<_> = reply(4)["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["label"])
+        .collect();
+    assert!(labels.contains(&&json!("LoadBank")));
+    assert!(
+        reply(5)["contents"]["value"]
+            .as_str()
+            .unwrap()
+            .starts_with("LoadBank bank#")
+    );
+    // `.bb2` does not say which version it is for.
+    let message = r[6]["params"]["diagnostics"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert_eq!(message, "Choose a language profile for this file.");
+}
