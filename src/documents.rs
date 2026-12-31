@@ -53,6 +53,16 @@ pub struct Document {
     pub revision: u64,
     pub analysis: Option<lang198x_analysis::OutlineAnalysis>,
 }
+impl Document {
+    pub fn source<'a>(&'a self, uri: &'a str) -> lang198x_analysis::Source<'a> {
+        lang198x_analysis::Source {
+            uri,
+            text: self.lines.text(),
+            language: &self.language,
+            revision: self.revision,
+        }
+    }
+}
 #[derive(Default)]
 pub struct Documents {
     pub open: HashMap<String, Document>,

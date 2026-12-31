@@ -15,7 +15,7 @@ const Z80: &str = "Zilog Z80 CPU User Manual, UM0080, instruction set";
 const WDC: &str = "WDC, Programming the 65816, instruction reference";
 const CA: &str = "ca65 Users Guide, control commands (https://cc65.github.io/doc/ca65.html)";
 
-fn entry(profile: Profile, word: &str) -> Option<Documentation> {
+pub(crate) fn entry(profile: Profile, word: &str) -> Option<Documentation> {
     let key = word
         .split_whitespace()
         .collect::<Vec<_>>()

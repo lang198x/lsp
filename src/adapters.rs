@@ -1,5 +1,6 @@
 //! Translate front-end facts without interpreting source a second time.
 use super::*;
+use crate::amos_names::Names;
 use lang198x_amos::{
     self as amos,
     syntax::{DiagnosticKind, Parse, SyntaxElement, SyntaxNode, TextRange},
@@ -66,6 +67,7 @@ pub enum SymbolKind {
 pub struct OutlineAnalysis {
     analysis: Analysis,
     amos_symbol_kinds: Vec<SymbolKind>,
+    pub(crate) names: Names,
 }
 
 impl OutlineAnalysis {
@@ -90,6 +92,7 @@ pub fn inspect_with_outline(
     extensions: &[&str],
 ) -> OutlineAnalysis {
     let mut amos_symbol_kinds = Vec::new();
+    let mut names = Names::default();
     let analysis = analyze(source, profile, |src, p| {
         let uri = src.uri;
         match p {
@@ -123,6 +126,7 @@ pub fn inspect_with_outline(
                     let SyntaxElement::Node(node) = element else {
                         continue;
                     };
+                    names.add(&node);
                     let range = bytes(node.text_range());
                     if let Some((value, kind)) = amos_symbol(node) {
                         out.symbols.push(Located {
@@ -180,6 +184,7 @@ pub fn inspect_with_outline(
     OutlineAnalysis {
         analysis,
         amos_symbol_kinds,
+        names,
     }
 }
 

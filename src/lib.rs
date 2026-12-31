@@ -119,7 +119,10 @@ pub fn analyze(
 }
 
 mod adapters;
+mod amos_names;
+mod assist;
 pub use adapters::{OutlineAnalysis, SymbolKind, inspect, inspect_with_outline};
+pub use assist::{Completion, CompletionKind, SignatureHelp, SignatureInformation};
 
 pub use lang198x_ca65::Cpu;
 mod ca65;

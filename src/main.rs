@@ -1,6 +1,8 @@
 mod documents;
 use documents::Documents;
-use lang198x_analysis::{Located, Problem, Source, Symbol, SymbolKind, Workspace};
+use lang198x_analysis::{
+    CompletionKind, Documentation, Located, Problem, Symbol, SymbolKind, Workspace,
+};
 use serde_json::{Value as V, json};
 use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
@@ -55,6 +57,9 @@ fn error(id: &V, code: i32, message: &str) -> V {
 struct Server {
     hierarchical: bool,
     markdown: bool,
+    completion_markdown: bool,
+    signature_markdown: bool,
+    label_offsets: bool,
     docs: Documents,
     settings: V,
 }
@@ -120,33 +125,115 @@ fn document_symbols<'a>(
     result
 }
 
+/// Whether the client's first choice of the formats that we have is Markdown.
+fn prefers_markdown(params: &V, formats: &str) -> bool {
+    params
+        .pointer(formats)
+        .and_then(V::as_array)
+        .and_then(|formats| {
+            formats
+                .iter()
+                .filter_map(V::as_str)
+                .find(|f| matches!(*f, "markdown" | "plaintext"))
+        })
+        == Some("markdown")
+}
+
+fn documentation(info: &Documentation, markdown: bool) -> V {
+    let (kind, value) = if markdown {
+        (
+            "markdown",
+            format!(
+                "`{}`\n\n{}\n\n**{}**\n\nSource: {}",
+                info.syntax, info.summary, info.applies_to, info.reference
+            ),
+        )
+    } else {
+        (
+            "plaintext",
+            format!(
+                "{}\n{}\n{}\nSource: {}",
+                info.syntax, info.summary, info.applies_to, info.reference
+            ),
+        )
+    };
+    json!({"kind":kind,"value":value})
+}
+
 impl Server {
-    fn hover(&self, p: &V) -> Option<V> {
+    /// The open document and the byte that a request asks about.
+    fn at<'a>(&'a self, p: &'a V) -> Option<(&'a str, &'a documents::Document, usize)> {
         let uri = p["textDocument"]["uri"].as_str()?;
         let doc = self.docs.open.get(uri)?;
         let index = |key: &str| usize::try_from(p["position"][key].as_u64()?).ok();
         let byte = doc.lines.byte(index("line")?, index("character")?)?;
+        Some((uri, doc, byte))
+    }
+    fn completion(&self, p: &V) -> Option<V> {
+        let (uri, doc, byte) = self.at(p)?;
+        let found = doc.analysis.as_ref()?.completions(&doc.source(uri), byte);
+        let items: Vec<_> = found
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let kind = match item.kind {
+                    CompletionKind::Command => 14, // Keyword.
+                    CompletionKind::Function | CompletionKind::Procedure => 3,
+                    CompletionKind::Variable => 6,
+                    CompletionKind::Label => 18, // Reference. LSP has no label kind.
+                };
+                let range = span(&doc.lines, &item.replace)?;
+                let mut entry = json!({
+                    "label":item.label, "kind":kind, "sortText":format!("{index:05}"),
+                    "textEdit":{"range":range,"newText":item.label},
+                });
+                if let Some(detail) = &item.detail {
+                    entry["detail"] = json!(detail);
+                }
+                if let Some(info) = &item.documentation {
+                    entry["documentation"] = documentation(info, self.completion_markdown);
+                }
+                Some(entry)
+            })
+            .collect();
+        Some(json!({"isIncomplete":false,"items":items}))
+    }
+    fn signature_help(&self, p: &V) -> Option<V> {
+        let (uri, doc, byte) = self.at(p)?;
+        let help = doc
+            .analysis
+            .as_ref()?
+            .signature_help(&doc.source(uri), byte)?;
+        let signatures: Vec<_> = help
+            .signatures
+            .iter()
+            .map(|form| {
+                let mut entry = json!({"label":form.label});
+                // Without offsets a client looks for the text of the value, and
+                // would mark the first `number` for all of them.
+                if self.label_offsets {
+                    entry["parameters"] = form
+                        .parameters
+                        .iter()
+                        .map(|at| json!({"label":[at.start,at.end]}))
+                        .collect();
+                }
+                if let Some(info) = &help.documentation {
+                    entry["documentation"] = documentation(info, self.signature_markdown);
+                }
+                entry
+            })
+            .collect();
+        Some(json!({
+            "signatures":signatures, "activeSignature":help.active_signature,
+            "activeParameter":help.active_parameter,
+        }))
+    }
+    fn hover(&self, p: &V) -> Option<V> {
+        let (_, doc, byte) = self.at(p)?;
         let hit = doc.analysis.as_ref()?.analysis().hover(byte)?;
-        let info = &hit.value;
-        let (kind, value) = if self.markdown {
-            (
-                "markdown",
-                format!(
-                    "`{}`\n\n{}\n\n**{}**\n\nSource: {}",
-                    info.syntax, info.summary, info.applies_to, info.reference
-                ),
-            )
-        } else {
-            (
-                "plaintext",
-                format!(
-                    "{}\n{}\n{}\nSource: {}",
-                    info.syntax, info.summary, info.applies_to, info.reference
-                ),
-            )
-        };
         let range = span(&doc.lines, &hit.bytes)?;
-        Some(json!({"range":range,"contents":{"kind":kind,"value":value}}))
+        Some(json!({"range":range,"contents":documentation(&hit.value, self.markdown)}))
     }
     fn symbols(&self, uri: &str) -> Vec<V> {
         let Some(d) = self.docs.open.get(uri) else {
@@ -170,12 +257,7 @@ impl Server {
             return None;
         }
         let d = self.docs.open.get_mut(uri)?;
-        let source = Source {
-            uri,
-            text: d.lines.text(),
-            language: &d.language,
-            revision,
-        };
+        let source = d.source(uri);
         let mut extensions = &self.settings["amosExtensions"];
         let mut ws = workspace(&self.settings);
         if let Some((_, local)) = self.settings["workspaces"]
@@ -215,9 +297,8 @@ impl Server {
                         .map(|x| x.as_str().unwrap_or("<invalid>"))
                         .collect()
                 };
-                d.analysis = Some(lang198x_analysis::inspect_with_outline(
-                    &source, profile, &selected,
-                ));
+                let analysis = lang198x_analysis::inspect_with_outline(&source, profile, &selected);
+                d.analysis = Some(analysis);
                 None
             }
         };
@@ -302,21 +383,32 @@ fn run() -> io::Result<bool> {
                 (Phase::New, "initialize") => {
                     server.settings = p["initializationOptions"].clone();
                     server.hierarchical=p.pointer("/capabilities/textDocument/documentSymbol/hierarchicalDocumentSymbolSupport").and_then(V::as_bool).unwrap_or(false);
-                    server.markdown = p
-                        .pointer("/capabilities/textDocument/hover/contentFormat")
-                        .and_then(V::as_array)
-                        .and_then(|formats| {
-                            formats
-                                .iter()
-                                .filter_map(V::as_str)
-                                .find(|f| matches!(*f, "markdown" | "plaintext"))
-                        })
-                        == Some("markdown");
+                    server.markdown =
+                        prefers_markdown(p, "/capabilities/textDocument/hover/contentFormat");
+                    server.completion_markdown = prefers_markdown(
+                        p,
+                        "/capabilities/textDocument/completion/completionItem/documentationFormat",
+                    );
+                    let signature = "/capabilities/textDocument/signatureHelp/signatureInformation";
+                    server.signature_markdown =
+                        prefers_markdown(p, &format!("{signature}/documentationFormat"));
+                    server.label_offsets = p
+                        .pointer(&format!(
+                            "{signature}/parameterInformation/labelOffsetSupport"
+                        ))
+                        .and_then(V::as_bool)
+                        .unwrap_or(false);
                     phase = Phase::Running;
-                    json!({"id":id,"result":{"capabilities":{"hoverProvider":true,"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
+                    json!({"id":id,"result":{"capabilities":{"hoverProvider":true,"completionProvider":{},"signatureHelpProvider":{"triggerCharacters":[" ","(",","],"retriggerCharacters":[")"]},"documentSymbolProvider":true,"positionEncoding":"utf-16","textDocumentSync":{"openClose":true,"change":1}}}})
                 }
                 (Phase::New, _) => error(id, -32002, "Server not initialized"),
                 (Phase::Running, "textDocument/hover") => json!({"id":id,"result":server.hover(p)}),
+                (Phase::Running, "textDocument/completion") => {
+                    json!({"id":id,"result":server.completion(p)})
+                }
+                (Phase::Running, "textDocument/signatureHelp") => {
+                    json!({"id":id,"result":server.signature_help(p)})
+                }
                 (Phase::Running, "textDocument/documentSymbol") => {
                     match p["textDocument"]["uri"].as_str() {
                         Some(uri) => json!({"id":id,"result":server.symbols(uri)}),

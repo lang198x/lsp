@@ -35,7 +35,7 @@ dofile('/absolute/path/to/lsp/clients/nvim.lua')
 
 The Neovim example recognises .ca65 and claims .asm for Z80. Narrow the pattern if you edit other dialects. Check attached clients with `:checkhealth vim.lsp`. Use `:lua vim.lsp.buf.document_symbol()` for the outline. Avoid also starting the server through a plugin.
 
-Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in all three languages after an edit.
+Use the VS Code hover or Neovim’s `vim.lsp.buf.hover()` over a supported word. In a .ca65 listing, change `start: lda #1` to `start: lda #`, then repair it as `finish: lda #2`. Check the label, error clearing and LDA hover. Both automated clients check hover in all three languages after an edit, and completion and signature help in AMOS.
 
 ## Reproduce the checks
 
@@ -43,7 +43,7 @@ Open a saved .amos.txt file containing `Score=1`. Remove the value, check the di
 
 [The M1 workflow](../.github/workflows/m1.yml) runs this sequence in Neovim 0.11.5 and VS Code 1.105.1 with AMOS highlighting 0.3.1. Both tests verify that the saved files stay unchanged. VS Code runs in a disposable Linux extension host with a virtual display. Its test script is for isolated CI only. The [Actions runs](https://github.com/lang198x/lsp/actions/workflows/m1.yml) record pass or failure by commit.
 
-[The parity test](../tests/stdio.rs) contains twelve original ASCII cases covering valid, invalid, unsupported and dialect-dependent source. The workflow pins the AMOS 0.8.0 and Asm198x 0.0.122 source revisions. To repeat with those builds, set AMOS_CLI and ASM_CLI to absolute executable paths and run:
+[The parity test](../tests/stdio.rs) contains twelve original ASCII cases covering valid, invalid, unsupported and dialect-dependent source. The workflow pins the AMOS 0.9.0 and Asm198x 0.0.122 source revisions. To repeat with those builds, set AMOS_CLI and ASM_CLI to absolute executable paths and run:
 
 ```sh
 cargo test --locked --test stdio corpus_parity -- --ignored --nocapture
